@@ -3,9 +3,12 @@
 *.db-shm
 *.db-wal
 .env*
+!.env.example
 web/node_modules/
 web/dist/
 web/*.tsbuildinfo
 /checkpoint
 /agent-chat.md
 /submission-email.md
+web/test-results/
+/docs/AI_CHAT_LOG.md

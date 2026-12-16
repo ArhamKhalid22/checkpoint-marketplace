@@ -1,0 +1,32 @@
+import { expect, test } from '@playwright/test'
+
+test('filter on mobile, then block a cart offer when the buyer region changes', async ({ page }, testInfo) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Trending now' })).toBeVisible()
+  await expect(page.locator('main img').first()).toHaveJSProperty('complete', true)
+  await page.screenshot({ path: testInfo.outputPath('mobile-home.png'), fullPage: true })
+
+  await page.getByRole('navigation', { name: 'Marketplace' }).getByRole('link', { name: 'Store' }).click()
+  const xbox = page.getByRole('radio', { name: 'Xbox', exact: true })
+  await xbox.tap()
+  await expect(xbox).toBeChecked()
+  await expect(page).toHaveURL(/platform=Xbox/)
+  await page.getByLabel('Maximum price', { exact: true }).selectOption('1000')
+  await expect(page).toHaveURL(/max=1000/)
+  await page.getByLabel('Sort by').selectOption('price-asc')
+  await expect(page.getByRole('status', { name: '' }).filter({ hasText: '1 game' })).toBeVisible()
+  await expect(page).toHaveURL(/platform=Xbox/)
+  await page.getByRole('link', { name: /Hollow Circuit From/ }).click()
+  await expect(page.getByRole('heading', { name: 'Compare seller offers' })).toBeVisible()
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
+  expect(overflow).toBe(false)
+
+  await page.getByRole('button', { name: 'Add Level Cache offer for €7.58 to cart' }).click()
+  await page.getByRole('link', { name: 'Cart, 1 item' }).click()
+  await expect(page.getByRole('link', { name: 'Continue to checkout' })).toBeVisible()
+  await page.getByLabel('Activation region', { exact: true }).selectOption('NA')
+  await expect(page.getByText('This key cannot activate in your selected region.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Continue to checkout' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Remove Hollow Circuit from cart' }).click()
+  await expect(page.getByRole('heading', { name: 'Your cart is empty' })).toBeVisible()
+})

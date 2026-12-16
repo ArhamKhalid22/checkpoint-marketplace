@@ -1,0 +1,67 @@
+# Checkpoint architecture
+
+Checkpoint presents a fictional digital game-key marketplace for the Eneba Intern Assignment 2027. The main review journey goes from a misspelled game name to a correct seller, confirmed total, fulfilled key, and private order history.
+
+## Requirements and delivery order
+
+| Priority | Requirement | Acceptance evidence |
+| --- | --- | --- |
+| 1 | Browse all games, filter by platform, activation region and price, and sort results. | Catalog API and browser tests cover filters and sort. The URL carries the current view. |
+| 1 | Render independently sourced homepage blocks. | Hero, trending and deals each have a separate API request and loading/error state. Titles and products are database-backed. |
+| 1 | Search from every page, including partial names and typos. | Global search and keyboard suggestions use the catalog API. Search fixtures include accents, token order and adjacent transpositions. |
+| 1 | Compare competing sellers for a game. | Offers show price with fee, activation eligibility, stock and seller rating. The recommended offer is the least expensive eligible total. |
+| 1 | Register and sign in, buy a key with simulated payment, and revisit orders. | The browser journey uses the real API. Go tests cover ownership checks, a final-key race, retries, stale pricing and rollback. |
+| 1 | Open the source, public demo and real agent transcript. | Repository and deployment URLs must be verified before sending the submission. The transcript is a separate attachment. |
+| 2 | Explain and recover from failures. | Documented API errors, focused regression tests, local startup instructions and an interview guide. |
+| 2 | Keep review setup short. | One app image, Compose for local PostgreSQL, a one-click individual demo account and a health route. |
+
+The initial prototype delivered the store, buyer journey and SQLite checkout. This iteration changes the persistence and verification layers while preserving the buyer-facing behavior. Delivery order is architecture review, database and API work, integration, verification, then publishing and interview preparation.
+
+## Runtime and source layout
+
+```mermaid
+flowchart LR
+    Buyer["Browser: React and TypeScript"] -->|"same-origin JSON"| API["Go net/http"]
+    API -->|"pgx via database/sql"| DB[("PostgreSQL and pg_trgm")]
+    API -->|"serves built assets"| Buyer
+```
+
+- `web/` contains the React UI, its styles and frontend verification.
+- `cmd/checkpoint/` owns process startup and configuration.
+- `internal/market/` owns HTTP, catalogs, accounts and commerce. The embedded migrations live beside the database code.
+- `docs/` contains the API contract, decisions, test report and interview guide.
+
+No real payments, seller portal, or distributed services are required for the review flow. The UI uses original game art, a dark purple base, lime for the primary action, and visible breakdowns on desktop and mobile. Prices, stock and game content come from the API.
+
+## Data ownership
+
+| Entity | Relationships and invariants |
+| --- | --- |
+| Products | One row per game, edition and platform in the demo. Search mapping is stored as a normalized title. |
+| Sellers and offers | Each offer belongs to a game and seller. It has a region, base price and fixed per-key fee. |
+| Inventory keys | An offer owns several independent keys. Key codes are unique. A claimed key references its order. |
+| Users and sessions | An account owns sessions. Session tokens are random, hashed at rest and expire. |
+| Orders and items | Orders belong to one user. Each line references a unique key and snapshots the offer title, seller, price and fee. An ordered position makes a replay consistent with the first receipt. |
+| Campaign and collections | Campaign copy and section metadata live in the database. Queries select live available prices for trending and deals. |
+
+## Checkout contract and locks
+
+Cart preview reads the server's current price, stock and compatibility. Checkout requires a session and a signed five-minute quote. The quote binds the buyer, region, nonce, offer IDs, base prices and fees. It does not reserve inventory.
+
+A commit locks the buyer row first to serialize idempotency checks for the same account. It then locks offer rows in a stable ID order to serialize overlapping carts without blocking purchases from unrelated offers. Under PostgreSQL's Read Committed isolation, the reads after a lock wait see inventory committed by the prior buyer. The checkout writes the order, claims each key, and writes each line in one transaction. A conditional key update and uniqueness constraints give the database a second line of defense. A decline, unavailable key or failed receipt write leaves no partial order.
+
+Same-account replays look up the idempotency key before quote validation. A replay returns the original receipt even after quote expiry. A reused key with a different payload is rejected, and an already-used quote cannot create another order.
+
+## Search and account boundaries
+
+Title normalization lowercases, strips accents and normalizes separators. PostgreSQL uses substring and trigram candidates. Go handles deterministic exact, prefix, substring and bounded token edit-distance scoring, then adds a limited fallback for searches where the candidate stage missed a close spelling. Tests pin visible results so future search changes are deliberate.
+
+The server checks incoming JSON, validates origin when supplied, hashes passwords with bcrypt and uses HTTP-only, SameSite cookies with the Secure flag on HTTPS. Protected handlers derive the user from the session; the order SQL includes that user ID. All database inputs are bound parameters. Simulation and demo accounts are separate from real payment processing.
+
+## Verification and release
+
+- A Go test suite hits the HTTP endpoints against disposable schemas in a PostgreSQL test database.
+- Vitest covers client behavior that does not require the database. Playwright drives production-built pages against Go and PostgreSQL on desktop and mobile.
+- A single public web service serves the app. A separate PostgreSQL database retains accounts and orders when free web compute sleeps. The deployment workflow verifies health and a complete simulated purchase on the public URL once hosting access is available.
+
+The scope, trade-offs and operational limits appear in the [decision log](DECISION_LOG.md), [API guide](API.md), and [test report](TEST_REPORT.md).

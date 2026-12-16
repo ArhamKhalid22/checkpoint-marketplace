@@ -1,76 +1,54 @@
 # Checkpoint
 
-Checkpoint is a digital game-key marketplace for the Eneba Intern Assignment 2027. It uses React and TypeScript, Go, and SQLite. The store, games, sellers, prices, and keys are a self-contained fictional demo.
+Checkpoint is a digital game-key marketplace for the Eneba Intern Assignment 2027. It uses React, TypeScript, Go, and PostgreSQL. The games, prices, sellers and keys are fictional.
 
-**What to look at first:** Open **Neon Divide**, keep Europe as the activation region, and compare the eligible offers. The cheapest list price is €15.99, but that seller’s fee takes its total to €20.19. The recommended offer is €17.33 all-in. A reviewer can purchase with a one-click individual demo account and see the resulting key in order history.
-
-## Two-minute review
-
-1. Search for `neon dvie` from the header. Open the match, inspect the fee comparison, and expand **Show other offers** to see why some sellers are unavailable for Europe.
-2. Add the lowest all-in offer to the cart. Continue to checkout and choose **Continue with a demo account**. It creates a separate account for this browser.
-3. Choose **Decline payment** once. The basket stays available. Switch to **Approve payment**, view the game key, and open **Order history** to retrieve it again.
-4. To reproduce the final-key race in a clean fixture, run `go test -race -v ./internal/market -run TestLastKeyRaceAndRetry`. Two independent buyers receive valid quotes for the same final key and submit concurrently. One receives a key, the other sees a cart conflict. A retry of the winning request returns the original receipt and key.
+**Start with Neon Divide.** The cheapest list price is €15.99, but that seller’s fee takes its total to €20.19. The lowest total that activates in Europe is €17.33. Add it to the cart and use an individual demo account to see a declined payment, retry and key delivery.
 
 ## Run locally
 
-Requires Go 1.25 or newer and Node.js 22.12 or newer.
+```sh
+docker compose up --build
+```
+
+Open [the local storefront](http://127.0.0.1:8080/). The server applies its migrations and seeds the catalog on first startup. Compose keeps the database in a named volume.
+
+For host development, start only PostgreSQL with `docker compose up -d db`. Use Go 1.26.12 or newer and Node.js 22.12 or newer.
 
 ```sh
 npm --prefix web ci
 npm --prefix web run build
-go run ./cmd/checkpoint
+DATABASE_URL='postgresql://checkpoint:checkpoint@127.0.0.1:5432/checkpoint?sslmode=disable' go run ./cmd/checkpoint
 ```
 
-Open [the local storefront](http://127.0.0.1:8080). The server creates and seeds `checkpoint.db` on first boot. To develop the React app with hot reload, keep Go running and execute `npm --prefix web run dev` in another terminal. Vite proxies the API to Go.
+With Go running, `npm --prefix web run dev` enables frontend hot reload. [.env.example](.env.example) lists the available settings.
+
+## Two-minute review
+
+1. Search for `neon dvie` from the header and open the match. Compare the fee and region status. Expand **Show other offers** to inspect sellers that cannot deliver a compatible key.
+2. Add the lowest all-in offer to the cart. Continue to checkout and choose **Continue with a demo account**.
+3. Run **Decline payment**, then switch to **Approve payment**. Open order history to retrieve the same key.
+4. Reproduce the final-key race with `go test -race -v ./internal/market -run TestLastKeyRaceAndRetry` after setting `CHECKPOINT_TEST_DATABASE_URL`. Two independent buyers receive valid quotes for one key. One gets a receipt, the other gets a cart conflict. A replay returns the original receipt.
+
+## Verify
+
+Use a PostgreSQL connection with permission to create and drop disposable test schemas. For the local Compose database, the following commands test the production-built frontend against the real API.
 
 ```sh
+export CHECKPOINT_TEST_DATABASE_URL='postgresql://checkpoint:checkpoint@127.0.0.1:5432/checkpoint?sslmode=disable'
 go vet ./...
 go test -race -v ./...
+npm --prefix web test
+npm --prefix web exec -- playwright install chromium
+npm --prefix web run test:e2e
 ```
 
-## How it works
+[Architecture](docs/ARCHITECTURE.md) · [Decision log](docs/DECISION_LOG.md) · [REST API and OpenAPI](docs/API.md) · [Test report and assignment scorecard](docs/TEST_REPORT.md) · [50-question interview guide](docs/INTERVIEW_GUIDE.md)
 
-| Area | Behavior |
-| --- | --- |
-| Homepage | The campaign, trending games, and deals have separate REST endpoints. The campaign and collection metadata come from SQLite. The trending query orders seeded popularity, and the deals query uses current compatible prices and stock. Each block loads and retries independently. |
-| Search and store | URLs carry the query, filters, and sort. Exact matches rank ahead of prefixes, substrings, and bounded token edit distance. For a small curated catalog, deterministic in-process ranking is simple to test. SQLite supplies prices and availability for filtering. |
-| Offer ranking | Eligible offers sort by base price plus fee, then seller rating and offer ID. Every offer carries its activation region and remaining stock. The buyer can inspect blocked offers and the reason each one is unavailable. Money is represented as integer cents across the purchase path. |
-| Checkout | Go signs a short-lived quote with the account, activation region, offer IDs, base prices, and fees. A SQLite write transaction checks the quote again, records the order, claims each key, and records the receipt lines. Any failure rolls the transaction back. A unique quote nonce prevents a second successful payment from the same quote. |
-| Recovery | Each payment attempt has an idempotency key scoped to its account. A retry can recover a committed result after the quote expires. Basket changes, price changes, unavailable stock, declined payments, and interrupted requests have explicit paths in the UI. |
-| Accounts | Passwords use bcrypt. The server stores hashes of session tokens, verifies order ownership, and issues HTTP-only cookies. Demo accounts have individual sessions and no password login. |
+## Deploy on Render
 
-```mermaid
-sequenceDiagram
-    actor Buyer
-    participant App as React
-    participant API as Go
-    participant DB as SQLite
-    Buyer->>App: Choose a seller and review checkout
-    App->>API: Request quote for cart and region
-    API->>DB: Read current prices and stock
-    API-->>App: Signed quote
-    Buyer->>App: Run test payment
-    App->>API: Quote + idempotency key
-    API->>DB: Begin write transaction and look up attempt
-    alt Prior payment committed
-        DB-->>API: Original receipt
-    else Current quote and available stock
-        API->>DB: Claim keys and commit receipt
-    else Decline, stale quote, or missing stock
-        API->>DB: Roll back
-    end
-    API-->>App: Receipt or actionable error
-```
+Import the repository as a Blueprint using [render.yaml](render.yaml). It declares a free Docker web service and a private free PostgreSQL 18 instance. The Blueprint sets Secure cookies, generates a signing secret and injects the database URL. The Go process serves the built UI and API on one origin. Verify `/healthz` and complete a simulated purchase on the public URL before submitting.
 
-### Scope decisions
-
-The Go process owns both the API and the built frontend. One origin simplifies cookie handling and one container keeps the deployment easy to review. The inventory path deliberately uses a single SQLite writer. A larger catalog could move fuzzy candidate retrieval into a search index while preserving ranking fixtures.
-
-The simulation approves or declines inline, so the inventory claim and receipt can commit together. With an external payment provider, use durable payment state, signed provider events, retryable fulfillment and an explicit compensation policy. The demo supports one key per selected offer, nine fictional games, three buyer activation regions and EUR.
-
-## Render deployment
-
-The Dockerfile builds the React frontend and Go server, then runs the service as a non-root user. Import `render.yaml` as a Blueprint or create a free Docker web service from this repository. Verify `/healthz` on the public URL and complete one simulated order there before submitting. Public HTTPS sets `APP_HTTPS=true`, and the Blueprint generates `QUOTE_SECRET`. Render’s free filesystem is ephemeral, so accounts, inventory and receipts can reset when the service restarts. A local SQLite file persists across normal local restarts. [Render free-tier documentation](https://render.com/docs/free)
+Free web compute cold-starts after idle time. Checkout data survives web restarts because PostgreSQL is separate. Render’s free PostgreSQL database expires after 30 days. If the demo needs to outlive that window, create a free Render web service from the same Dockerfile and set `DATABASE_URL` to a separate PostgreSQL provider that supports `pg_trgm`, `APP_HTTPS=true` and a stable random `QUOTE_SECRET`. Keep the connection string in the hosting dashboard. [Render free-tier documentation](https://render.com/docs/free)
 
 ## Original artwork
 

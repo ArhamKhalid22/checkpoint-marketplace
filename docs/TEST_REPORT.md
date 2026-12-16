@@ -1,0 +1,63 @@
+# Verification report
+
+Local verification on December 16, 2026 used PostgreSQL 18.7, the production Vite build, and desktop Chromium plus Playwright's Pixel 7 profile. Browser tests ran against the real Go API and a disposable PostgreSQL schema.
+
+## Evidence
+
+| Check | Evidence |
+| --- | --- |
+| Concurrent final-key purchase | Two authorized buyers each had a valid quote. The race returned one HTTP 201 and one HTTP 409, with one key allocated. |
+| Concurrent retry and reversed cart line order | One account submitted the same attempt twice while another account submitted the same offers in reverse order. There were two completed orders, four distinct keys, and one replay of the first receipt. |
+| Lock isolation | A checkout completed for one offer while a separate database transaction held the lock for another offer. |
+| Transaction rollback | A test trigger rejected the second receipt line. The database had zero claimed keys and zero orders after rollback. The same attempt succeeded once the trigger was removed. |
+| Checkout validation | The API rejected stale base/fee splits, expired quotes, region mismatches, unavailable stock and the reuse of a completed quote for a new attempt. A committed replay still returned its receipt after the quote expired. |
+| Account boundaries | The browser registered, signed out and signed back in. API tests verified cookie flags, rejection of guest or other-account receipt reads, and rollback of registration when session persistence failed. |
+| Request validation | Invalid catalog filters, a non-object JSON body, duplicated offer IDs, unexpected price fields and a mismatched write origin were rejected. A closed database connection returned failed readiness. |
+| Desktop browser | Global typo autocomplete, seller comparison, cart, decline, approve, return to order history, registration and sign-in passed. |
+| Mobile browser | Catalog controls, sort, a compatible offer, region changes, removal of an incompatible item, and horizontal overflow checks passed. |
+| Client data behavior | Three Vitest tests covered URL encoding, display currency, activation matching, structured API failures and empty success. |
+| Dependency checks | npm audit and govulncheck reported zero vulnerabilities after the Vitest and Go crypto upgrades. |
+| Packaging | The Go Linux executable cross-compiled. The production web build and the OpenAPI contract validated locally. A public deployment and a Docker-image runtime smoke test still need their respective environments. |
+
+The Go suite covers 12 tests, including 11 against PostgreSQL. The three core concurrency tests also passed five consecutive runs. Commands and prerequisites are in the [README](../README.md).
+
+## Findings and follow-up
+
+| Priority | Finding | Status |
+| --- | --- | --- |
+| Submission blocker | The brief requires reviewer-accessible GitHub and public app URLs. | Awaiting authenticated GitHub and hosting access. Keep the final submission pending until both URLs are verified. |
+| High, fixed | Browser test tooling had advisories in the older Vitest dependency tree. | Upgraded Vitest and reran dependency audit and verification. |
+| High, fixed | A registration could persist its account before session creation completed. | Both writes now share a transaction. The database fault test reproduced a session write failure and verified that it leaves zero accounts. |
+| Medium, fixed | A JSON null body could pass the empty-object endpoint decoder. | Mutation endpoints now require a JSON object; invalid-shape tests cover the change. |
+| Medium, release limit | Render Free PostgreSQL expires. | The deployment guide explains the 30-day window and a separate PostgreSQL option for longer review. |
+| Medium, deferred | The demo rate limit is process-local, and demo emails have no verification or reset flow. | Suitable for a small review deployment. Shared limit state, recovery and stronger abuse controls would precede a broader release. |
+| Medium, deferred | Synthetic keys are stored in the database, and the payment path is an inline simulation. | A real marketplace would require protected key storage, asynchronous provider integration and reconciliation. |
+| Low, deferred | Nine games do not establish search quality or latency at scale. Accessibility review covered key controls on desktop and a mobile viewport. | Add representative search judgments, production telemetry and an accessibility audit before expanding the scope. |
+
+The defensive SQL review checked that request values are bound separately from query text. Tests used local fixtures and verified accepted and rejected behavior. The build measured about 97 kB of gzip-compressed entry JavaScript and 7 kB of gzip-compressed CSS. These are bundle sizes. Network latency and production load were outside this verification.
+
+## Assignment scorecard
+
+Scores reflect this local review, not Eneba's grading.
+
+| Requirement | Score | Evidence or gap |
+| --- | ---: | --- |
+| Store | 9/10 | Complete small catalog, platform/region/price filtering, five sort orders and shareable URLs. Pagination is outside the demo scope. |
+| Homepage | 9/10 | Three independently loaded backend blocks. Campaign metadata, collections, and products are database-backed. |
+| Global search | 9/10 | Keyboard autocomplete, global results, normalized partial and typo matching, PostgreSQL trigrams and fixtures. |
+| Product page | 9/10 | Seller rating, stock, price and fee breakdown, region compatibility and explanation of the least expensive eligible total. |
+| Checkout | 10/10 | Simulated approve and decline, signed quotes, atomic fulfillment, recovery, ownership checks and repeatable concurrency tests. |
+| Authentication | 8/10 | Account creation, login, logout, session cookies, protected checkout and orders. Account recovery is outside the demo scope. |
+| Eneba-inspired styling | 8/10 | Original art and branding, responsive marketplace patterns, visible focus and real mobile interaction tests. A full accessibility audit was not performed. |
+| Frontend and backend stack | 9/10 | React/TypeScript, Go REST and OpenAPI. |
+| Database and engineering depth | 9/10 | PostgreSQL, versioned migrations, indexed search candidates, persistence and constrained key ownership. |
+| GitHub link | 0/10 until published | Verified source exists locally. |
+| Public deployment URL | 0/10 until deployed | Config and local runtime verified. Authentication is pending. |
+| Agent conversation | 9/10 | Verbatim exported user prompts and assistant responses through the export cutoff. A short-lived authentication code is redacted. |
+
+## Interview priorities
+
+1. **High impact, under five minutes.** Rehearse the €15.99 versus €17.33 decision, and explain one fee and region check in the code.
+2. **High impact, ten minutes.** Run the last-key race and explain why the same-account lock and offer lock protect different invariants.
+3. **High impact, ten minutes.** Walk through the rollback fixture and trace a payment retry from React's stored attempt to the original receipt.
+4. **Required before submission.** Publish, verify the live buyer journey, and attach the actual conversation. The local score does not replace these deliverables.

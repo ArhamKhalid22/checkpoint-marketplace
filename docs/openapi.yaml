@@ -1,0 +1,437 @@
+openapi: 3.1.1
+info:
+  title: Checkpoint Marketplace API
+  version: 1.0.0
+  description: Same-origin REST API for a fictional game-key marketplace.
+servers:
+  - url: /
+security: []
+paths:
+  /healthz:
+    get:
+      operationId: checkReadiness
+      summary: Check database availability
+      responses:
+        "200":
+          description: The database responds
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: ok }
+        "503": { description: The database is unavailable }
+  /api/home/hero:
+    get:
+      operationId: getHero
+      summary: Get the active campaign
+      responses:
+        "200":
+          description: Campaign configured in the database
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Campaign" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/home/trending:
+    get:
+      operationId: getTrending
+      summary: Get the current trending collection
+      parameters:
+        - { $ref: "#/components/parameters/Region" }
+      responses:
+        "200": { $ref: "#/components/responses/Collection" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/home/deals:
+    get:
+      operationId: getDeals
+      summary: Get the current discounted collection
+      parameters:
+        - { $ref: "#/components/parameters/Region" }
+      responses:
+        "200": { $ref: "#/components/responses/Collection" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/products:
+    get:
+      operationId: listProducts
+      summary: Browse or search games
+      parameters:
+        - { $ref: "#/components/parameters/Region" }
+        - { name: q, in: query, schema: { type: string, maxLength: 80 } }
+        - { name: platform, in: query, schema: { $ref: "#/components/schemas/Platform" } }
+        - name: max
+          in: query
+          description: Maximum total price in cents, including the fee.
+          schema: { type: integer, minimum: 1, maximum: 100000 }
+        - { name: sort, in: query, schema: { enum: [popular, price-asc, price-desc, discount, name] } }
+        - { name: deals, in: query, schema: { type: string, enum: ["1"] } }
+      responses:
+        "200":
+          description: Games matching the supplied parameters
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Product" } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/products/{slug}:
+    get:
+      operationId: getProduct
+      summary: Get a game and compare its offers
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Product with all offers, including ineligible or sold-out offers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [product, offers]
+                properties:
+                  product: { $ref: "#/components/schemas/Product" }
+                  offers: { type: array, items: { $ref: "#/components/schemas/Offer" } }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/cart:
+    post:
+      operationId: previewCart
+      summary: Recalculate a basket from offer IDs
+      requestBody: { $ref: "#/components/requestBodies/CartRequest" }
+      responses:
+        "200":
+          description: Live basket and any per-line issues
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Cart" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/auth/me:
+    get:
+      operationId: getSession
+      summary: Read the current session
+      responses:
+        "200": { $ref: "#/components/responses/OptionalSession" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/auth/register:
+    post:
+      operationId: register
+      summary: Register an account and issue a session cookie
+      requestBody: { $ref: "#/components/requestBodies/Credentials" }
+      responses:
+        "200": { $ref: "#/components/responses/Session" }
+        "409": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/auth/login:
+    post:
+      operationId: signIn
+      summary: Verify credentials and issue a session cookie
+      requestBody: { $ref: "#/components/requestBodies/Credentials" }
+      responses:
+        "200": { $ref: "#/components/responses/Session" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/auth/demo:
+    post:
+      operationId: startDemoSession
+      summary: Create an individual demo account and issue a session cookie
+      requestBody: { $ref: "#/components/requestBodies/EmptyObject" }
+      responses:
+        "200": { $ref: "#/components/responses/Session" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/auth/logout:
+    post:
+      operationId: signOut
+      summary: Revoke the current session and clear its cookie
+      requestBody: { $ref: "#/components/requestBodies/EmptyObject" }
+      responses:
+        "204": { description: Session ended }
+        default: { $ref: "#/components/responses/Error" }
+  /api/checkout/quote:
+    post:
+      operationId: quoteCheckout
+      summary: Sign a five-minute quote without reserving stock
+      security: [{ SessionCookie: [] }]
+      requestBody: { $ref: "#/components/requestBodies/CartRequest" }
+      responses:
+        "200":
+          description: A signed quote scoped to this buyer and basket
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, expiresAt, cart]
+                properties:
+                  token: { type: string }
+                  expiresAt: { type: integer, description: UNIX time in seconds }
+                  cart: { $ref: "#/components/schemas/Cart" }
+        "401": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/checkout/commit:
+    post:
+      operationId: commitCheckout
+      summary: Run the simulated payment and issue digital keys atomically
+      security: [{ SessionCookie: [] }]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: UUID for this payment attempt. Reuse the key with the same body to recover an interrupted response.
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, payment]
+              properties:
+                token: { type: string }
+                payment: { enum: [approve, decline] }
+      responses:
+        "200":
+          description: Original receipt returned for a replay
+          headers:
+            Idempotent-Replay:
+              schema: { type: string, const: "true" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "201": { $ref: "#/components/responses/Order" }
+        "401": { $ref: "#/components/responses/Error" }
+        "402": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/orders:
+    get:
+      operationId: listOrders
+      summary: List receipts owned by the current account
+      security: [{ SessionCookie: [] }]
+      responses:
+        "200":
+          description: Private order history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Order" } }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/orders/{id}:
+    get:
+      operationId: getOrder
+      summary: Read one owned receipt and its keys
+      security: [{ SessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Order" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: checkpoint_session
+  parameters:
+    Region:
+      name: region
+      in: query
+      description: Limits prices and availability to compatible offers when supplied.
+      schema: { $ref: "#/components/schemas/Region" }
+  requestBodies:
+    EmptyObject:
+      required: true
+      content:
+        application/json:
+          schema: { type: object, additionalProperties: false }
+    Credentials:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [email, password]
+            properties:
+              email: { type: string, format: email, maxLength: 254 }
+              password:
+                type: string
+                description: Registration requires at least 10 characters. The UTF-8 limit is 72 bytes.
+    CartRequest:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/CartRequest" }
+  responses:
+    Error:
+      description: Actionable API error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Collection:
+      description: Collection metadata and up to five games
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Collection" }
+    OptionalSession:
+      description: The current account, or an anonymous session
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [user]
+            properties:
+              user:
+                oneOf:
+                  - { $ref: "#/components/schemas/User" }
+                  - { type: "null" }
+    Session:
+      description: Authenticated user and a new session cookie
+      headers:
+        Set-Cookie:
+          schema: { type: string }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [user]
+            properties:
+              user: { $ref: "#/components/schemas/User" }
+    Order:
+      description: Paid order with synthetic keys
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Order" }
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+    Region:
+      type: string
+      enum: [EU, NA, UK]
+    OfferRegion:
+      type: string
+      enum: [EU, NA, UK, GLOBAL]
+    Platform:
+      type: string
+      enum: [Steam, Xbox, PlayStation]
+    User:
+      type: object
+      required: [id, email]
+      properties:
+        id: { type: string }
+        email: { type: string }
+    Product:
+      type: object
+      required: [slug, title, platform, genre, edition, description, image, retailCents, priceCents, discount]
+      properties:
+        slug: { type: string }
+        title: { type: string }
+        platform: { $ref: "#/components/schemas/Platform" }
+        genre: { type: string }
+        edition: { type: string }
+        description: { type: string }
+        image: { type: string }
+        retailCents: { type: integer }
+        priceCents:
+          type: [integer, "null"]
+          description: Lowest current all-in price on a catalog card. The product-detail response supplies prices on its offers.
+        discount: { type: integer, minimum: 0, maximum: 100 }
+    Offer:
+      type: object
+      required: [id, productSlug, title, platform, image, seller, rating, sales, region, baseCents, feeCents, totalCents, stock]
+      properties:
+        id: { type: string }
+        productSlug: { type: string }
+        title: { type: string }
+        platform: { $ref: "#/components/schemas/Platform" }
+        image: { type: string }
+        seller: { type: string }
+        rating: { type: integer, minimum: 0, maximum: 100 }
+        sales: { type: integer, minimum: 0 }
+        region: { $ref: "#/components/schemas/OfferRegion" }
+        baseCents: { type: integer }
+        feeCents: { type: integer }
+        totalCents: { type: integer }
+        stock: { type: integer, minimum: 0 }
+    Campaign:
+      type: object
+      required: [slug, eyebrow, headline, description, image, cta]
+      properties:
+        slug: { type: string }
+        eyebrow: { type: string }
+        headline: { type: string }
+        description: { type: string }
+        image: { type: string }
+        cta: { type: string }
+    Collection:
+      type: object
+      required: [title, description, items]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        items: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/Product" } }
+    CartRequest:
+      type: object
+      additionalProperties: false
+      required: [offerIds, region]
+      properties:
+        offerIds:
+          type: array
+          maxItems: 12
+          uniqueItems: true
+          items: { type: string, minLength: 1, maxLength: 100 }
+        region: { $ref: "#/components/schemas/Region" }
+    Cart:
+      type: object
+      required: [lines, baseCents, feeCents, totalCents, ready]
+      properties:
+        lines:
+          type: array
+          items:
+            type: object
+            required: [id]
+            properties:
+              id: { type: string }
+              offer: { $ref: "#/components/schemas/Offer" }
+              issue: { type: string }
+        baseCents: { type: integer }
+        feeCents: { type: integer }
+        totalCents: { type: integer }
+        ready: { type: boolean }
+    Order:
+      type: object
+      required: [id, createdAt, region, totalCents, items]
+      properties:
+        id: { type: string }
+        createdAt: { type: integer, description: UNIX time in seconds }
+        region: { $ref: "#/components/schemas/Region" }
+        totalCents: { type: integer }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/OrderItem" }
+    OrderItem:
+      type: object
+      required: [offerId, productSlug, title, seller, platform, region, image, baseCents, feeCents, key]
+      properties:
+        offerId: { type: string }
+        productSlug: { type: string }
+        title: { type: string }
+        seller: { type: string }
+        platform: { $ref: "#/components/schemas/Platform" }
+        region: { $ref: "#/components/schemas/OfferRegion" }
+        image: { type: string }
+        baseCents: { type: integer }
+        feeCents: { type: integer }
+        key: { type: string, description: Synthetic game key visible to its purchaser }

@@ -1,0 +1,60 @@
+import { expect, test } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+
+test('search, compare, decline, purchase, and reopen the same key', async ({ page }, testInfo) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Trending now' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Deals worth playing' })).toBeVisible()
+
+  const search = page.getByRole('combobox', { name: 'Search games' })
+  await search.fill('neon dvie')
+  await expect(page.getByRole('option', { name: /Neon Divide/ })).toBeVisible()
+  await search.press('ArrowDown')
+  await search.press('Enter')
+  await expect(page).toHaveURL(/\/game\/neon-divide$/)
+  await expect(page.getByText('The lowest list price has a higher fee.', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: /Show other offers/ }).click()
+  await expect(page.getByText('Region mismatch')).toHaveCount(2)
+  await page.screenshot({ path: testInfo.outputPath('checkout-offers.png'), fullPage: true })
+
+  await page.getByRole('button', { name: 'Add Level Cache offer for €17.33 to cart' }).click()
+  await page.getByRole('link', { name: 'Cart, 1 item' }).click()
+  await page.getByRole('link', { name: 'Continue to checkout' }).click()
+  await expect(page).toHaveURL(/\/signin\?next=/)
+  await page.getByRole('button', { name: 'Continue with a demo account' }).click()
+  await expect(page.getByRole('heading', { name: 'Checkout', exact: true })).toBeVisible()
+
+  await page.getByLabel('Payment scenario').selectOption('decline')
+  await page.getByRole('button', { name: 'Run declined payment' }).click()
+  await expect(page.getByRole('alert')).toContainText('your cart is ready', { ignoreCase: true })
+  await page.getByLabel('Payment scenario').selectOption('approve')
+  await page.getByRole('button', { name: 'Pay €17.33 in demo' }).click()
+  await expect(page.getByRole('heading', { name: 'Payment complete' })).toBeVisible()
+  const key = page.locator('code')
+  await expect(key).toHaveText(/^DEMO-/)
+  const delivered = await key.innerText()
+  await page.getByRole('link', { name: 'Back to order history' }).click()
+  await page.getByRole('link', { name: /Neon Divide.*1 key/ }).click()
+  await expect(page.locator('code')).toHaveText(delivered)
+  await expect(page.getByRole('link', { name: 'Cart, 0 items' })).toBeVisible()
+})
+
+test('register, end the session, and sign in again', async ({ page }) => {
+  const email = `reviewer-${randomUUID()}@example.test`
+  const passphrase = 'reviewer-test-password'
+  await page.goto('/register')
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password').fill(passphrase)
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await expect(page.getByRole('heading', { name: 'Order history' })).toBeVisible()
+  await expect(page.getByText(email)).toBeVisible()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await page.goto('/orders')
+  await expect(page).toHaveURL(/\/signin\?next=/)
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password').fill(passphrase)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Order history' })).toBeVisible()
+  await expect(page.getByText(email)).toBeVisible()
+})
