@@ -63,7 +63,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     remove: id => setCart(values => values.filter(value => value !== id)),
     removePurchased: ids => setCart(values => values.filter(value => !ids.includes(value))),
-    logout: async () => { await post('/api/auth/logout', {}); setUser(null) },
+    logout: async () => { await post('/api/auth/logout', {}) },
   }), [region, cart, user, sessionError, notice])
   return <Store.Provider value={value}>{children}</Store.Provider>
 }

@@ -248,10 +248,12 @@ function SignedIn({ children }: { children: ReactNode }) {
 
 function History() {
   const { user, logout, notify } = useStore()
-  const navigate = useNavigate()
   const result = useResource<{ items: Order[] }>('/api/orders')
   async function signOut() {
-    try { await logout(); navigate('/') } catch (error) { notify(describe(error)) }
+    try {
+      await logout()
+      window.location.replace('/')
+    } catch (error) { notify(describe(error)) }
   }
   return <div className="wrap page narrow-page">
     <Breadcrumb><span>Orders</span></Breadcrumb>
