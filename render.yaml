@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: checkpoint-marketplace
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: APP_HTTPS
+        value: "true"
+      - key: QUOTE_SECRET
+        generateValue: true

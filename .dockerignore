@@ -1,0 +1,8 @@
+.git
+**/.DS_Store
+**/node_modules
+**/dist
+*.db*
+.env*
+agent-chat.md
+submission-email.md

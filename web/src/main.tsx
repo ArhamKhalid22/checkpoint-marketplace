@@ -1,0 +1,31 @@
+import '@fontsource-variable/inter'
+import '@fontsource/barlow-condensed/latin-800-italic.css'
+import './styles.css'
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
+import { Empty, Layout } from './components'
+import { Home, StorePage } from './discovery'
+import { ProductPage } from './product'
+import { CartPage, CheckoutPage, OrderPage, OrdersPage, SignInPage } from './purchase'
+import { StoreProvider } from './state'
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode><BrowserRouter><StoreProvider>
+    <Routes>
+      <Route element={<Layout />}>
+        <Route index element={<Home />} />
+        <Route path="store" element={<StorePage />} />
+        <Route path="game/:slug" element={<ProductPage />} />
+        <Route path="cart" element={<CartPage />} />
+        <Route path="checkout" element={<CheckoutPage />} />
+        <Route path="signin" element={<SignInPage />} />
+        <Route path="register" element={<SignInPage />} />
+        <Route path="orders" element={<OrdersPage />} />
+        <Route path="orders/:id" element={<OrderPage />} />
+        <Route path="*" element={<div className="wrap page"><Empty title="Page not found" text="This page may have moved."
+          action={<Link className="button primary" to="/">Back to Checkpoint</Link>} /></div>} />
+      </Route>
+    </Routes>
+  </StoreProvider></BrowserRouter></StrictMode>,
+)
