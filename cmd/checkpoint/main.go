@@ -25,8 +25,10 @@ func getenv(name, fallback string) string {
 func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	store, err := market.Open(ctx, market.Config{
-		DBPath: getenv("DB_PATH", "checkpoint.db"), QuoteSecret: os.Getenv("QUOTE_SECRET"), SecureCookies: os.Getenv("APP_HTTPS") == "true",
+	startup, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	store, err := market.Open(startup, market.Config{
+		DatabaseURL: os.Getenv("DATABASE_URL"), QuoteSecret: os.Getenv("QUOTE_SECRET"), SecureCookies: os.Getenv("APP_HTTPS") == "true",
 	})
 	if err != nil {
 		return err

@@ -1,6 +1,7 @@
 package market
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
@@ -16,6 +17,7 @@ import (
 
 const sessionName = "checkpoint_session"
 const sessionLife = 72 * time.Hour
+const demoPasswordMarker = "demo accounts have no password"
 
 type user struct {
 	ID    string `json:"id"`
@@ -79,6 +81,9 @@ func (s *Server) auth(mode string) endpoint {
 		}
 		switch mode {
 		case "demo":
+			if body.Email != "" || body.Password != "" {
+				return invalid("Use an empty object to start a demo session.")
+			}
 			alias, err := randomHex(6)
 			if err != nil {
 				return err
@@ -98,19 +103,23 @@ func (s *Server) auth(mode string) endpoint {
 		}
 
 		u := user{Email: email}
+		var signupHash []byte
 		if mode == "login" {
 			var hash []byte
-			err := s.db.QueryRowContext(ctx, "SELECT id,password_hash FROM users WHERE email=?", email).Scan(&u.ID, &hash)
+			err := s.db.QueryRowContext(ctx, "SELECT id,password_hash FROM users WHERE email=$1", email).Scan(&u.ID, &hash)
 			if errors.Is(err, sql.ErrNoRows) {
 				hash = s.dummyHash
 			} else if err != nil {
 				return err
+			} else if bytes.Equal(hash, []byte(demoPasswordMarker)) {
+				u.ID = ""
+				hash = s.dummyHash
 			}
 			if bcrypt.CompareHashAndPassword(hash, []byte(body.Password)) != nil || u.ID == "" {
 				return problem(http.StatusUnauthorized, "bad_credentials", "Email or password is incorrect.")
 			}
 		} else {
-			hash := []byte("demo accounts have no password")
+			signupHash = []byte(demoPasswordMarker)
 			if mode == "register" {
 				if len([]rune(body.Password)) < 10 {
 					return invalid("Use at least 10 characters for your password.")
@@ -119,24 +128,13 @@ func (s *Server) auth(mode string) endpoint {
 				if err != nil {
 					return err
 				}
-				hash = generated
+				signupHash = generated
 			}
 			id, err := randomHex(16)
 			if err != nil {
 				return err
 			}
 			u.ID = id
-			result, err := s.db.ExecContext(ctx, "INSERT INTO users VALUES (?,?,?,?) ON CONFLICT(email) DO NOTHING", u.ID, email, hash, s.now().Unix())
-			if err != nil {
-				return err
-			}
-			count, err := result.RowsAffected()
-			if err != nil {
-				return err
-			}
-			if count != 1 {
-				return problem(http.StatusConflict, "email_in_use", "An account with that email already exists.")
-			}
 		}
 		token, err := randomHex(32)
 		if err != nil {
@@ -148,16 +146,29 @@ func (s *Server) auth(mode string) endpoint {
 			return err
 		}
 		defer tx.Rollback()
-		if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at<=?", s.now().Unix()); err != nil {
+		if signupHash != nil {
+			result, err := tx.ExecContext(ctx, "INSERT INTO users VALUES ($1,$2,$3,$4) ON CONFLICT(email) DO NOTHING", u.ID, email, signupHash, s.now().Unix())
+			if err != nil {
+				return err
+			}
+			count, err := result.RowsAffected()
+			if err != nil {
+				return err
+			}
+			if count != 1 {
+				return problem(http.StatusConflict, "email_in_use", "An account with that email already exists.")
+			}
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at<=$1", s.now().Unix()); err != nil {
 			return err
 		}
 		if prior, err := r.Cookie(sessionName); err == nil {
 			priorDigest := sha256.Sum256([]byte(prior.Value))
-			if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE token_hash=?", priorDigest[:]); err != nil {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE token_hash=$1", priorDigest[:]); err != nil {
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO sessions VALUES (?,?,?)", digest[:], u.ID, s.now().Add(sessionLife).Unix()); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO sessions VALUES ($1,$2,$3)", digest[:], u.ID, s.now().Add(sessionLife).Unix()); err != nil {
 			return err
 		}
 		if err := tx.Commit(); err != nil {
@@ -183,7 +194,7 @@ func (s *Server) currentUser(r *http.Request) (*user, error) {
 	var u user
 	err = s.db.QueryRowContext(r.Context(), `
 		SELECT u.id,u.email FROM users u JOIN sessions s ON s.user_id=u.id
-		WHERE s.token_hash=? AND s.expires_at>?
+		WHERE s.token_hash=$1 AND s.expires_at>$2
 	`, digest[:], s.now().Unix()).Scan(&u.ID, &u.Email)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -221,7 +232,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) error {
 	}
 	if cookie, err := r.Cookie(sessionName); err == nil {
 		digest := sha256.Sum256([]byte(cookie.Value))
-		if _, err := s.db.ExecContext(r.Context(), "DELETE FROM sessions WHERE token_hash=?", digest[:]); err != nil {
+		if _, err := s.db.ExecContext(r.Context(), "DELETE FROM sessions WHERE token_hash=$1", digest[:]); err != nil {
 			return err
 		}
 	}

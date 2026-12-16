@@ -3,13 +3,15 @@ package market
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"path/filepath"
+	"net/url"
+	"os"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -23,7 +25,36 @@ type fixture struct {
 
 func setup(t *testing.T) fixture {
 	t.Helper()
-	server, err := Open(context.Background(), Config{DBPath: filepath.Join(t.TempDir(), "test.db"), QuoteSecret: "fixture-secret"})
+	connection := os.Getenv("CHECKPOINT_TEST_DATABASE_URL")
+	if connection == "" {
+		t.Skip("set CHECKPOINT_TEST_DATABASE_URL to run PostgreSQL integration tests")
+	}
+	admin, err := sql.Open("pgx", connection)
+	if err != nil {
+		t.Fatal("invalid CHECKPOINT_TEST_DATABASE_URL")
+	}
+	t.Cleanup(func() { _ = admin.Close() })
+	suffix, err := randomHex(8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := "checkpoint_test_" + suffix
+	if _, err := admin.Exec("CREATE SCHEMA " + schema); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := admin.Exec("DROP SCHEMA " + schema + " CASCADE"); err != nil {
+			t.Error(err)
+		}
+	})
+	address, err := url.Parse(connection)
+	if err != nil || address.Host == "" {
+		t.Fatal("use a PostgreSQL connection URL with a host")
+	}
+	options := address.Query()
+	options.Set("search_path", schema+",public")
+	address.RawQuery = options.Encode()
+	server, err := Open(context.Background(), Config{DatabaseURL: address.String(), QuoteSecret: "fixture-secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,14 +224,14 @@ func TestCheckoutRechecksStockFeesAndRegion(t *testing.T) {
 	f.commit(b, f.quote(t, b, "EU", last), key(2), "approve").want(t, 201, nil)
 	f.commit(a, token, key(3), "approve").want(t, 409, nil)
 	var available int
-	err := f.server.db.QueryRow("SELECT COUNT(*) FROM inventory_keys WHERE offer_id=? AND order_id IS NULL", regular).Scan(&available)
+	err := f.server.db.QueryRow("SELECT COUNT(*) FROM inventory_keys WHERE offer_id=$1 AND order_id IS NULL", regular).Scan(&available)
 	if err != nil || available != 24 {
 		t.Fatalf("stale multi-item payment changed stock: %d (%v)", available, err)
 	}
 
 	// A fee change is rejected even when the seller decreases the base price by the same amount.
 	token = f.quote(t, a, "EU", regular)
-	if _, err := f.server.db.Exec("UPDATE offers SET base_cents=base_cents-1,fee_cents=fee_cents+1 WHERE id=?", regular); err != nil {
+	if _, err := f.server.db.Exec("UPDATE offers SET base_cents=base_cents-1,fee_cents=fee_cents+1 WHERE id=$1", regular); err != nil {
 		t.Fatal(err)
 	}
 	f.commit(a, token, key(4), "approve").want(t, 409, nil)
@@ -231,8 +262,13 @@ func TestPartialFulfillmentRollsBackEveryClaim(t *testing.T) {
 	token := f.quote(t, c, "EU", first, second)
 	const checkoutKey = "de0c0a99-f1fe-4107-8cb7-c503c4be79b7"
 	_, err := f.server.db.Exec(`
+		CREATE FUNCTION simulate_receipt_failure() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			RAISE EXCEPTION 'receipt write interrupted';
+		END;
+		$$;
 		CREATE TRIGGER simulate_receipt_failure BEFORE INSERT ON order_items
-		WHEN NEW.position=1 BEGIN SELECT RAISE(ABORT, 'receipt write interrupted'); END
+		FOR EACH ROW WHEN (NEW.position=1) EXECUTE FUNCTION simulate_receipt_failure()
 	`)
 	if err != nil {
 		t.Fatal(err)
@@ -247,7 +283,7 @@ func TestPartialFulfillmentRollsBackEveryClaim(t *testing.T) {
 	if err != nil || storedOrders != 0 {
 		t.Fatalf("interrupted payment left %d orders: %v", storedOrders, err)
 	}
-	if _, err := f.server.db.Exec("DROP TRIGGER simulate_receipt_failure"); err != nil {
+	if _, err := f.server.db.Exec("DROP TRIGGER simulate_receipt_failure ON order_items"); err != nil {
 		t.Fatal(err)
 	}
 	var receipt, replay order
@@ -292,5 +328,156 @@ func TestRegisterSignOutAndSignBackIn(t *testing.T) {
 	f.send(c, "POST", "/api/auth/login", creds, "").want(t, 200, &second)
 	if first.User.ID == "" || second.User.ID != first.User.ID {
 		t.Fatal("sign-in issued the wrong user")
+	}
+}
+
+func TestOppositeCartOrderAndConcurrentReplay(t *testing.T) {
+	f := setup(t)
+	first := "neon-divide-vault"
+	second := "ashfall-protocol-vault"
+	a, b := f.demo(t), f.demo(t)
+	firstQuote, secondQuote := f.quote(t, a, "EU", first, second), f.quote(t, b, "EU", second, first)
+	type payment struct {
+		buyer  *http.Client
+		quote  string
+		key    string
+		result reply
+	}
+	payments := []payment{
+		{buyer: a, quote: firstQuote, key: "4da34d9d-db10-429c-9a7a-f00e55d4174c"},
+		{buyer: b, quote: secondQuote, key: "430e74e4-c26d-4cfd-a71b-e3539e94f3bf"},
+		{buyer: a, quote: firstQuote, key: "4da34d9d-db10-429c-9a7a-f00e55d4174c"},
+	}
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := range payments {
+		wg.Go(func() {
+			<-start
+			p := &payments[i]
+			p.result = f.commit(p.buyer, p.quote, p.key, "approve")
+		})
+	}
+	close(start)
+	wg.Wait()
+
+	// The repeated buyer's two concurrent requests return one fresh receipt and one replay.
+	var a0, a1, other order
+	fresh, replay := payments[0].result, payments[2].result
+	if fresh.status == 200 {
+		fresh, replay = replay, fresh
+	}
+	fresh.want(t, 201, &a0)
+	replay.want(t, 200, &a1)
+	payments[1].result.want(t, 201, &other)
+	if a0.ID != a1.ID || a0.Items[0].Key != a1.Items[0].Key || a0.Items[1].Key != a1.Items[1].Key {
+		t.Fatal("simultaneous replay must return the original order and keys")
+	}
+	codes := map[string]bool{}
+	for _, item := range append(a0.Items, other.Items...) {
+		if codes[item.Key] {
+			t.Fatal("two fulfilled orders share a key")
+		}
+		codes[item.Key] = true
+	}
+	if len(codes) != 4 {
+		t.Fatal("expected four distinct keys across two orders")
+	}
+}
+
+func TestLockedOfferDoesNotBlockUnrelatedCheckout(t *testing.T) {
+	f := setup(t)
+	client := f.demo(t)
+	quote := f.quote(t, client, "EU", "ashfall-protocol-vault")
+	tx, err := f.server.db.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec("SELECT id FROM offers WHERE id=$1 FOR NO KEY UPDATE", "neon-divide-vault"); err != nil {
+		t.Fatal(err)
+	}
+	client.Timeout = 3 * time.Second
+	f.commit(client, quote, "78659be0-fc62-43bd-8777-126ce5e1566b", "approve").want(t, 201, nil)
+}
+
+func TestRequestValidationAndReadiness(t *testing.T) {
+	f := setup(t)
+	c := buyer(t)
+	f.send(c, "GET", "/healthz", nil, "").want(t, 200, nil)
+	f.send(c, "GET", "/api/products?max=-1", nil, "").want(t, 400, nil)
+	f.send(c, "GET", "/api/products?region=INVALID", nil, "").want(t, 400, nil)
+	f.send(c, "POST", "/api/auth/demo", json.RawMessage("null"), "").want(t, 400, nil)
+	f.send(c, "POST", "/api/cart", map[string]any{"offerIds": []string{"a", "a"}, "region": "EU"}, "").want(t, 400, nil)
+	f.send(c, "POST", "/api/cart", map[string]any{"offerIds": []string{}, "region": "EU", "priceCents": 1}, "").want(t, 400, nil)
+	if err := f.server.Close(); err != nil {
+		t.Fatal(err)
+	}
+	f.send(c, "GET", "/healthz", nil, "").want(t, 503, nil)
+}
+
+func TestSearchRankingUnit(t *testing.T) {
+	if normalize("  Néon--DÍVIDE  ") != "neon divide" {
+		t.Fatal("normalization should strip accents and collapse punctuation")
+	}
+	exact := searchScore("neon divide", "neon divide")
+	prefix := searchScore("neon divide", "neon div")
+	typo := searchScore("neon divide", "neon dvie")
+	if exact <= prefix || prefix <= typo || typo <= 0 || searchScore("neon divide", "hollow circuit") != 0 {
+		t.Fatal("a full title, prefix, typo and unrelated query should have descending relevance")
+	}
+}
+
+func TestSignupRollsBackIfSessionCannotBeSaved(t *testing.T) {
+	f := setup(t)
+	c := buyer(t)
+	cred := map[string]string{"email": "new-buyer@example.test", "password": "long-demo-passphrase"}
+	_, err := f.server.db.Exec(`
+		CREATE FUNCTION reject_session() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			RAISE EXCEPTION 'session write interrupted';
+		END;
+		$$;
+		CREATE TRIGGER reject_session BEFORE INSERT ON sessions
+		FOR EACH ROW EXECUTE FUNCTION reject_session()
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.send(c, "POST", "/api/auth/register", cred, "").want(t, 500, nil)
+	var users int
+	if err := f.server.db.QueryRow("SELECT COUNT(*) FROM users").Scan(&users); err != nil || users != 0 {
+		t.Fatalf("failed registration left %d accounts: %v", users, err)
+	}
+	if _, err := f.server.db.Exec("DROP TRIGGER reject_session ON sessions"); err != nil {
+		t.Fatal(err)
+	}
+	f.send(c, "POST", "/api/auth/register", cred, "").want(t, 200, nil)
+}
+
+func TestWriteOriginPolicy(t *testing.T) {
+	f := setup(t)
+	c := buyer(t)
+	for _, item := range []struct {
+		origin string
+		status int
+	}{
+		{f.base, 200},
+		{"https" + f.base[4:], 403},
+		{"http://other.example.test", 403},
+	} {
+		req, err := http.NewRequest("POST", f.base+"/api/cart", bytes.NewBufferString(`{"offerIds":[],"region":"EU"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", item.origin)
+		res, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != item.status {
+			t.Fatalf("origin %q: want %d, got %d", item.origin, item.status, res.StatusCode)
+		}
 	}
 }

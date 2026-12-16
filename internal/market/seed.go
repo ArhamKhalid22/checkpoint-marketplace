@@ -3,12 +3,7 @@ package market
 import (
 	"context"
 	"database/sql"
-	_ "embed"
-	"fmt"
 )
-
-//go:embed schema.sql
-var schema string
 
 type demoProduct struct {
 	slug, title, platform, genre, description string
@@ -28,14 +23,14 @@ var demoProducts = []demoProduct{
 }
 
 func seed(ctx context.Context, db *sql.DB) error {
-	if _, err := db.ExecContext(ctx, schema); err != nil {
-		return fmt.Errorf("schema: %w", err)
-	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if err := lockStartup(ctx, tx, ":seed"); err != nil {
+		return err
+	}
 	var exists int
 	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM home_campaigns").Scan(&exists); err != nil {
 		return err
@@ -51,8 +46,11 @@ func seed(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	for _, p := range demoProducts {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO products VALUES (?,?,?,?,?,?,?,?,?)", p.slug, p.title, p.platform,
-			p.genre, "Standard Edition", p.description, "/art/"+p.slug+".webp", p.retail, p.popularity); err != nil {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO products (slug,title,platform,genre,edition,description,image,retail_cents,popularity,search_title)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+		`, p.slug, p.title, p.platform, p.genre, "Standard Edition", p.description, "/art/"+p.slug+".webp",
+			p.retail, p.popularity, normalize(p.title)); err != nil {
 			return err
 		}
 		fixtures := []struct {
@@ -74,15 +72,15 @@ func seed(ctx context.Context, db *sql.DB) error {
 		}
 		for _, offer := range fixtures {
 			id := p.slug + "-" + offer.suffix
-			if _, err := tx.ExecContext(ctx, "INSERT INTO offers VALUES (?,?,?,?,?,?)", id, p.slug, offer.seller, offer.region, offer.base, offer.fee); err != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO offers VALUES ($1,$2,$3,$4,$5,$6)", id, p.slug, offer.seller, offer.region, offer.base, offer.fee); err != nil {
 				return err
 			}
-			// A parameterized recursive CTE inserts the full stock batch in one statement.
 			if _, err := tx.ExecContext(ctx, `
-				WITH RECURSIVE supply(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM supply WHERE n < ?)
 				INSERT INTO inventory_keys(offer_id, code)
-				SELECT ?, 'DEMO-' || upper(hex(randomblob(4))) || '-' || upper(hex(randomblob(6))) FROM supply
-			`, offer.stock, id); err != nil {
+				SELECT $1, 'DEMO-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8))
+				       || '-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 12))
+				FROM generate_series(1, $2::integer)
+			`, id, offer.stock); err != nil {
 				return err
 			}
 		}

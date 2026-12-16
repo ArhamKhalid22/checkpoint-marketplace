@@ -1,6 +1,7 @@
 package market
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -25,6 +26,7 @@ type product struct {
 	Discount    int    `json:"discount"`
 	popularity  int
 	score       int
+	trigram     float64
 }
 
 type offer struct {
@@ -80,39 +82,16 @@ func listOffers(ctx context.Context, db queryer, clause string, args ...any) ([]
 }
 
 func catalog(ctx context.Context, db queryer, filter catalogFilter) ([]product, error) {
-	rows, err := db.QueryContext(ctx, `
-		SELECT `+productFields+`,
-			(SELECT MIN(o.base_cents + o.fee_cents) FROM offers o
-			 WHERE o.product_slug=p.slug AND (?='' OR o.region='GLOBAL' OR o.region=?)
-			 AND EXISTS (SELECT 1 FROM inventory_keys k WHERE k.offer_id=o.id AND k.order_id IS NULL))
-		FROM products p WHERE (?='' OR p.platform=?)
-	`, filter.region, filter.region, filter.platform, filter.platform)
+	query := normalize(filter.query)
+	result, err := catalogMatches(ctx, db, filter, query, false)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	result := make([]product, 0)
-	query := normalize(filter.query)
-	for rows.Next() {
-		var p product
-		if err := rows.Scan(&p.Slug, &p.Title, &p.Platform, &p.Genre, &p.Edition, &p.Description, &p.Image, &p.Retail, &p.popularity, &p.Price); err != nil {
+	if query != "" && len(result) == 0 {
+		result, err = catalogMatches(ctx, db, filter, query, true)
+		if err != nil {
 			return nil, err
 		}
-		if p.Price != nil && *p.Price < p.Retail {
-			p.Discount = (p.Retail - *p.Price) * 100 / p.Retail
-		}
-		if filter.region != "" && p.Price == nil || filter.maxPrice != 0 && (p.Price == nil || *p.Price > filter.maxPrice) ||
-			filter.deals && p.Discount == 0 {
-			continue
-		}
-		p.score = searchScore(normalize(p.Title), query)
-		if query != "" && p.score == 0 {
-			continue
-		}
-		result = append(result, p)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
 	}
 	slices.SortFunc(result, func(a, b product) int {
 		switch filter.sort {
@@ -141,6 +120,9 @@ func catalog(ctx context.Context, db queryer, filter catalogFilter) ([]product, 
 			if a.score != b.score {
 				return b.score - a.score
 			}
+			if a.trigram != b.trigram {
+				return cmp.Compare(b.trigram, a.trigram)
+			}
 		}
 		if a.popularity != b.popularity {
 			return b.popularity - a.popularity
@@ -148,6 +130,47 @@ func catalog(ctx context.Context, db queryer, filter catalogFilter) ([]product, 
 		return strings.Compare(a.Slug, b.Slug)
 	})
 	return result, nil
+}
+
+func catalogMatches(ctx context.Context, db queryer, filter catalogFilter, query string, fallback bool) ([]product, error) {
+	rows, err := db.QueryContext(ctx, `
+		SELECT `+productFields+`,
+			(SELECT MIN(o.base_cents + o.fee_cents) FROM offers o
+			 WHERE o.product_slug=p.slug AND ($1='' OR o.region='GLOBAL' OR o.region=$1)
+			 AND EXISTS (SELECT 1 FROM inventory_keys k WHERE k.offer_id=o.id AND k.order_id IS NULL)),
+			p.search_title, CASE WHEN $3='' THEN 0 ELSE public.word_similarity($3,p.search_title) END
+		FROM products p
+		WHERE ($2='' OR p.platform=$2)
+		AND ($3='' OR $4 OR p.search_title LIKE '%' || $3 || '%' OR p.search_title % $3 OR p.search_title %> $3)
+		ORDER BY p.popularity DESC, p.slug
+		LIMIT CASE WHEN $4 THEN 128 ELSE NULL END
+	`, filter.region, filter.platform, query, fallback)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make([]product, 0)
+	for rows.Next() {
+		var p product
+		var searchTitle string
+		if err := rows.Scan(&p.Slug, &p.Title, &p.Platform, &p.Genre, &p.Edition, &p.Description, &p.Image,
+			&p.Retail, &p.popularity, &p.Price, &searchTitle, &p.trigram); err != nil {
+			return nil, err
+		}
+		if p.Price != nil && *p.Price < p.Retail {
+			p.Discount = (p.Retail - *p.Price) * 100 / p.Retail
+		}
+		if filter.region != "" && p.Price == nil || filter.maxPrice != 0 && (p.Price == nil || *p.Price > filter.maxPrice) ||
+			filter.deals && p.Discount == 0 {
+			continue
+		}
+		p.score = searchScore(searchTitle, query)
+		if query != "" && p.score == 0 {
+			continue
+		}
+		result = append(result, p)
+	}
+	return result, rows.Err()
 }
 
 func parseCatalog(q map[string][]string) (catalogFilter, error) {

@@ -41,6 +41,9 @@ func checkCart(req cartRequest) error {
 	if !activationRegion(req.Region) {
 		return invalid("Select a supported activation region.")
 	}
+	if req.OfferIDs == nil {
+		return invalid("Send offer IDs as an array.")
+	}
 	if len(req.OfferIDs) > 12 {
 		return invalid("A cart can hold up to 12 offers.")
 	}
@@ -59,11 +62,7 @@ func loadCart(ctx context.Context, db queryer, req cartRequest) (cart, error) {
 	if !out.Ready {
 		return out, nil
 	}
-	args := make([]any, len(req.OfferIDs))
-	for i, id := range req.OfferIDs {
-		args[i] = id
-	}
-	offers, err := listOffers(ctx, db, " WHERE o.id IN (?"+strings.Repeat(",?", len(args)-1)+")", args...)
+	offers, err := listOffers(ctx, db, " WHERE o.id = ANY($1::text[])", req.OfferIDs)
 	if err != nil {
 		return out, err
 	}
@@ -243,9 +242,14 @@ func (s *Server) checkout(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer tx.Rollback()
+	// All commits for one buyer inspect existing attempts in order.
+	var lockedBuyer string
+	if err := tx.QueryRowContext(ctx, "SELECT id FROM users WHERE id=$1 FOR NO KEY UPDATE", actor.ID).Scan(&lockedBuyer); err != nil {
+		return err
+	}
 	var existingID string
 	var existingHash []byte
-	err = tx.QueryRowContext(ctx, "SELECT id,request_hash FROM orders WHERE user_id=? AND request_key=?", actor.ID, idem).Scan(&existingID, &existingHash)
+	err = tx.QueryRowContext(ctx, "SELECT id,request_hash FROM orders WHERE user_id=$1 AND request_key=$2", actor.ID, idem).Scan(&existingID, &existingHash)
 	if err == nil {
 		if !bytes.Equal(existingHash, requestHash[:]) {
 			return problem(http.StatusConflict, "idempotency_conflict", "This payment identifier already belongs to a different attempt.")
@@ -253,6 +257,9 @@ func (s *Server) checkout(w http.ResponseWriter, r *http.Request) error {
 		result, err := fetchOrders(ctx, tx, actor.ID, existingID)
 		if err != nil {
 			return err
+		}
+		if len(result) != 1 {
+			return errors.New("committed attempt has no receipt")
 		}
 		if err := tx.Commit(); err != nil {
 			return err
@@ -269,7 +276,7 @@ func (s *Server) checkout(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var consumed bool
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM orders WHERE user_id=? AND quote_nonce=?)", actor.ID, quote.Nonce).Scan(&consumed); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM orders WHERE user_id=$1 AND quote_nonce=$2)", actor.ID, quote.Nonce).Scan(&consumed); err != nil {
 		return err
 	}
 	if consumed {
@@ -278,6 +285,19 @@ func (s *Server) checkout(w http.ResponseWriter, r *http.Request) error {
 	ids := make([]string, 0, len(quote.Lines))
 	for _, line := range quote.Lines {
 		ids = append(ids, line.ID)
+	}
+	// Sort lock acquisition so buyers with overlapping carts cannot deadlock on opposite line order.
+	// The separate cart read below sees stock committed by a preceding lock holder.
+	var lockedOffers int
+	if err := tx.QueryRowContext(ctx, `
+		SELECT count(*) FROM (
+			SELECT id FROM offers WHERE id=ANY($1::text[]) ORDER BY id FOR NO KEY UPDATE
+		) locked
+	`, ids).Scan(&lockedOffers); err != nil {
+		return err
+	}
+	if lockedOffers != len(ids) {
+		return cartChanged()
 	}
 	basket, err := loadCart(ctx, tx, cartRequest{OfferIDs: ids, Region: quote.Region})
 	if err != nil {
@@ -294,7 +314,10 @@ func (s *Server) checkout(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	when := s.now().Unix()
-	if _, err := tx.ExecContext(ctx, "INSERT INTO orders VALUES (?,?,?,?,?,?,?,?)", id, actor.ID, idem, requestHash[:], quote.Nonce, when, quote.Region, basket.Total); err != nil {
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO orders (id,user_id,request_key,request_hash,quote_nonce,created_at,region,total_cents)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+	`, id, actor.ID, idem, requestHash[:], quote.Nonce, when, quote.Region, basket.Total); err != nil {
 		return err
 	}
 	result := order{ID: id, CreatedAt: when, Region: quote.Region, Total: basket.Total, Items: make([]orderItem, 0, len(basket.Lines))}
@@ -303,8 +326,8 @@ func (s *Server) checkout(w http.ResponseWriter, r *http.Request) error {
 		var keyID int64
 		var code string
 		err = tx.QueryRowContext(ctx, `
-			UPDATE inventory_keys SET order_id=? WHERE id=(
-				SELECT id FROM inventory_keys WHERE offer_id=? AND order_id IS NULL ORDER BY id LIMIT 1
+			UPDATE inventory_keys SET order_id=$1 WHERE id=(
+				SELECT id FROM inventory_keys WHERE offer_id=$2 AND order_id IS NULL ORDER BY id LIMIT 1
 			) AND order_id IS NULL RETURNING id,code
 		`, id, o.ID).Scan(&keyID, &code)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -317,7 +340,7 @@ func (s *Server) checkout(w http.ResponseWriter, r *http.Request) error {
 			Region: o.Region, Image: o.Image, Base: o.Base, Fee: o.Fee, Key: code}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO order_items (order_id,offer_id,key_id,product_slug,title,seller,platform,region,image,base_cents,fee_cents,position)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 		`, id, o.ID, keyID, item.ProductSlug, item.Title, item.Seller, item.Platform, item.Region, item.Image, item.Base, item.Fee, position); err != nil {
 			return err
 		}
@@ -336,9 +359,9 @@ func fetchOrders(ctx context.Context, db queryer, userID, id string) ([]order, e
 			i.offer_id,i.product_slug,i.title,i.seller,i.platform,i.region,i.image,i.base_cents,i.fee_cents,k.code
 		FROM orders o JOIN order_items i ON i.order_id=o.id
 		JOIN inventory_keys k ON k.id=i.key_id AND k.order_id=o.id
-		WHERE o.user_id=? AND (?='' OR o.id=?)
+		WHERE o.user_id=$1 AND ($2='' OR o.id=$2)
 		ORDER BY o.created_at DESC,o.id,i.position
-	`, userID, id, id)
+	`, userID, id)
 	if err != nil {
 		return nil, err
 	}

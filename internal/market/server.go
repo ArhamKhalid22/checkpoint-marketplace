@@ -1,6 +1,7 @@
 package market
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -17,11 +18,11 @@ import (
 	"strings"
 	"time"
 
-	_ "modernc.org/sqlite"
+	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
 type Config struct {
-	DBPath        string
+	DatabaseURL   string
 	QuoteSecret   string
 	SecureCookies bool
 }
@@ -36,13 +37,20 @@ type Server struct {
 }
 
 func Open(ctx context.Context, config Config) (*Server, error) {
-	uri := (&url.URL{Scheme: "file", Path: config.DBPath, OmitHost: true}).String() +
-		"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_txlock=immediate"
-	db, err := sql.Open("sqlite", uri)
-	if err != nil {
-		return nil, err
+	if config.DatabaseURL == "" {
+		return nil, errors.New("DATABASE_URL is required")
 	}
-	db.SetMaxOpenConns(4)
+	db, err := sql.Open("pgx", config.DatabaseURL)
+	if err != nil {
+		return nil, errors.New("invalid PostgreSQL connection configuration")
+	}
+	db.SetMaxOpenConns(8)
+	db.SetMaxIdleConns(4)
+	db.SetConnMaxIdleTime(5 * time.Minute)
+	if err := migrate(ctx, db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate marketplace database: %w", err)
+	}
 	if err := seed(ctx, db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("open marketplace database: %w", err)
@@ -79,7 +87,7 @@ func missing(message string) *fault { return problem(http.StatusNotFound, "not_f
 
 type endpoint func(http.ResponseWriter, *http.Request) error
 
-func handle(fn endpoint) http.HandlerFunc {
+func (s *Server) handle(fn endpoint) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method == http.MethodPost {
@@ -90,13 +98,19 @@ func handle(fn endpoint) http.HandlerFunc {
 			}
 			if raw := r.Header.Get("Origin"); raw != "" {
 				origin, err := url.Parse(raw)
-				if err != nil || !strings.EqualFold(origin.Host, r.Host) {
+				scheme := "http"
+				if s.secureCookies || r.TLS != nil {
+					scheme = "https"
+				}
+				if err != nil || origin.Scheme != scheme || !strings.EqualFold(origin.Host, r.Host) {
 					fail(w, problem(http.StatusForbidden, "origin", "Open Checkpoint directly to continue."))
 					return
 				}
 			}
 		}
-		if err := fn(w, r); err != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		if err := fn(w, r.WithContext(ctx)); err != nil {
 			fail(w, err)
 		}
 	}
@@ -120,7 +134,12 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, to any) error {
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
+	body = bytes.TrimSpace(body)
+	if err != nil || len(body) == 0 || body[0] != '{' {
+		return invalid("Send a JSON object with the documented fields.")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(to); err != nil {
 		return invalid("Send a valid request with the documented fields.")
@@ -142,28 +161,30 @@ func randomHex(bytes int) (string, error) {
 func (s *Server) Handler(static fs.FS) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		if err := s.db.PingContext(r.Context()); err != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := s.db.PingContext(ctx); err != nil {
 			http.Error(w, "unavailable", http.StatusServiceUnavailable)
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
-	mux.HandleFunc("GET /api/home/hero", handle(s.hero))
-	mux.HandleFunc("GET /api/home/trending", handle(s.collection("trending", "popular")))
-	mux.HandleFunc("GET /api/home/deals", handle(s.collection("deals", "discount")))
-	mux.HandleFunc("GET /api/products", handle(s.products))
-	mux.HandleFunc("GET /api/products/{slug}", handle(s.product))
-	mux.HandleFunc("POST /api/cart", handle(s.previewCart))
-	mux.HandleFunc("GET /api/auth/me", handle(s.me))
-	mux.HandleFunc("POST /api/auth/register", handle(s.auth("register")))
-	mux.HandleFunc("POST /api/auth/login", handle(s.auth("login")))
-	mux.HandleFunc("POST /api/auth/demo", handle(s.auth("demo")))
-	mux.HandleFunc("POST /api/auth/logout", handle(s.logout))
-	mux.HandleFunc("POST /api/checkout/quote", handle(s.quote))
-	mux.HandleFunc("POST /api/checkout/commit", handle(s.checkout))
-	mux.HandleFunc("GET /api/orders", handle(s.orderHistory))
-	mux.HandleFunc("GET /api/orders/{id}", handle(s.orderDetails))
+	mux.HandleFunc("GET /api/home/hero", s.handle(s.hero))
+	mux.HandleFunc("GET /api/home/trending", s.handle(s.collection("trending", "popular")))
+	mux.HandleFunc("GET /api/home/deals", s.handle(s.collection("deals", "discount")))
+	mux.HandleFunc("GET /api/products", s.handle(s.products))
+	mux.HandleFunc("GET /api/products/{slug}", s.handle(s.product))
+	mux.HandleFunc("POST /api/cart", s.handle(s.previewCart))
+	mux.HandleFunc("GET /api/auth/me", s.handle(s.me))
+	mux.HandleFunc("POST /api/auth/register", s.handle(s.auth("register")))
+	mux.HandleFunc("POST /api/auth/login", s.handle(s.auth("login")))
+	mux.HandleFunc("POST /api/auth/demo", s.handle(s.auth("demo")))
+	mux.HandleFunc("POST /api/auth/logout", s.handle(s.logout))
+	mux.HandleFunc("POST /api/checkout/quote", s.handle(s.quote))
+	mux.HandleFunc("POST /api/checkout/commit", s.handle(s.checkout))
+	mux.HandleFunc("GET /api/orders", s.handle(s.orderHistory))
+	mux.HandleFunc("GET /api/orders/{id}", s.handle(s.orderDetails))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, missing("This API route does not exist.")) })
 	if static != nil {
 		mux.Handle("/", spa(static))
@@ -243,7 +264,7 @@ func (s *Server) collection(id, sort string) endpoint {
 			Description string    `json:"description"`
 			Items       []product `json:"items"`
 		}{}
-		if err := s.db.QueryRowContext(r.Context(), "SELECT title,description FROM home_collections WHERE id=?", id).
+		if err := s.db.QueryRowContext(r.Context(), "SELECT title,description FROM home_collections WHERE id=$1", id).
 			Scan(&data.Title, &data.Description); err != nil {
 			return err
 		}
@@ -274,7 +295,7 @@ func (s *Server) product(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	slug := r.PathValue("slug")
 	var p product
-	err := s.db.QueryRowContext(ctx, "SELECT "+productFields+" FROM products p WHERE p.slug=?", slug).
+	err := s.db.QueryRowContext(ctx, "SELECT "+productFields+" FROM products p WHERE p.slug=$1", slug).
 		Scan(&p.Slug, &p.Title, &p.Platform, &p.Genre, &p.Edition, &p.Description, &p.Image, &p.Retail, &p.popularity)
 	if errors.Is(err, sql.ErrNoRows) {
 		return missing("This game is no longer in the marketplace.")
@@ -282,7 +303,7 @@ func (s *Server) product(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	offers, err := listOffers(ctx, s.db, " WHERE o.product_slug=?", slug)
+	offers, err := listOffers(ctx, s.db, " WHERE o.product_slug=$1", slug)
 	if err != nil {
 		return err
 	}
