@@ -8,6 +8,7 @@ import { Empty, Layout } from './components'
 import { Home, StorePage } from './discovery'
 import { ProductPage } from './product'
 import { CartPage, CheckoutPage, OrderPage, OrdersPage, SignInPage } from './purchase'
+import { HelpPage, SupportChat } from './help'
 import { StoreProvider } from './state'
 
 createRoot(document.getElementById('root')!).render(
@@ -23,9 +24,12 @@ createRoot(document.getElementById('root')!).render(
         <Route path="register" element={<SignInPage />} />
         <Route path="orders" element={<OrdersPage />} />
         <Route path="orders/:id" element={<OrderPage />} />
+        <Route path="help" element={<HelpPage />} />
+        <Route path="faq" element={<HelpPage />} />
         <Route path="*" element={<div className="wrap page"><Empty title="Page not found" text="This page may have moved."
           action={<Link className="button primary" to="/">Back to Checkpoint</Link>} /></div>} />
       </Route>
     </Routes>
+    <SupportChat />
   </StoreProvider></BrowserRouter></StrictMode>,
 )

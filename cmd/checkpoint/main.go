@@ -29,6 +29,7 @@ func run() error {
 	defer cancel()
 	store, err := market.Open(startup, market.Config{
 		DatabaseURL: os.Getenv("DATABASE_URL"), QuoteSecret: os.Getenv("QUOTE_SECRET"), SecureCookies: os.Getenv("APP_HTTPS") == "true",
+		OpenAIAPIKey: os.Getenv("OPENAI_API_KEY"), OpenAIModel: os.Getenv("OPENAI_MODEL"),
 	})
 	if err != nil {
 		return err

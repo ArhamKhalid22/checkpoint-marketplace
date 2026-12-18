@@ -26,6 +26,8 @@ type Config struct {
 	DatabaseURL   string
 	QuoteSecret   string
 	SecureCookies bool
+	OpenAIAPIKey  string
+	OpenAIModel   string
 }
 
 type Server struct {
@@ -34,6 +36,9 @@ type Server struct {
 	secureCookies   bool
 	now             func() time.Time
 	dummyHash       []byte
+	openAIAPIKey    string
+	openAIModel     string
+	assistantClient *http.Client
 	authCleanupMu   sync.Mutex
 	lastAuthCleanup int64
 }
@@ -57,7 +62,9 @@ func Open(ctx context.Context, config Config) (*Server, error) {
 		db.Close()
 		return nil, fmt.Errorf("open marketplace database: %w", err)
 	}
-	s := &Server{db: db, secret: []byte(config.QuoteSecret), secureCookies: config.SecureCookies, now: time.Now}
+	s := &Server{db: db, secret: []byte(config.QuoteSecret), secureCookies: config.SecureCookies, now: time.Now,
+		openAIAPIKey: config.OpenAIAPIKey, openAIModel: config.OpenAIModel,
+		assistantClient: &http.Client{Timeout: 8 * time.Second}}
 	if len(s.secret) == 0 {
 		s.secret = make([]byte, 32)
 		if _, err := rand.Read(s.secret); err != nil {
@@ -177,6 +184,7 @@ func (s *Server) Handler(static fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/home/deals", s.handle(s.collection("deals", "discount")))
 	mux.HandleFunc("GET /api/products", s.handle(s.products))
 	mux.HandleFunc("GET /api/products/{slug}", s.handle(s.product))
+	mux.HandleFunc("POST /api/support/assistant", s.handle(s.supportAssistant))
 	mux.HandleFunc("POST /api/cart", s.handle(s.previewCart))
 	mux.HandleFunc("GET /api/auth/me", s.handle(s.me))
 	mux.HandleFunc("POST /api/auth/register", s.handle(s.auth("register")))

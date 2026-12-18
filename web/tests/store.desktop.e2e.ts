@@ -71,6 +71,20 @@ test('register, end the session, and sign in again', async ({ page }) => {
   await expect(page.getByText(email)).toBeVisible()
 })
 
+test('search bilingual help articles and show the unconfigured assistant state', async ({ page }) => {
+  await page.goto('/help')
+  await expect(page.getByRole('heading', { name: 'Help center' })).toBeVisible()
+  await expect(page.getByText('Payments and delivered keys are simulated.', { exact: false })).toBeVisible()
+  await page.getByPlaceholder('Search help articles').fill('refund')
+  await expect(page.getByText(/refund policy and real payment\/refund process have not been configured/)).toBeVisible()
+  await page.getByRole('button', { name: 'LT', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Pagalbos centras' })).toBeVisible()
+  await page.getByRole('button', { name: 'Open AI shopping assistant' }).click()
+  await page.getByRole('textbox', { name: 'Message assistant' }).fill('Can I get a refund?')
+  await page.getByRole('button', { name: 'Send question' }).click()
+  await expect(page.getByText('AI replies are not configured yet.', { exact: false })).toBeVisible()
+})
+
 test('catalog price follows its activation region into offers and checkout', async ({ context, page }) => {
   expect((await context.request.post('/api/auth/demo', { data: {} })).ok()).toBe(true)
   for (const region of ['UK', 'all']) {

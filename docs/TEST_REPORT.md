@@ -25,7 +25,11 @@ Local verification on December 19, 2026 used PostgreSQL 18.7, the production Vit
 | Dependency checks | npm audit and govulncheck reported zero vulnerabilities after the Vitest and Go crypto upgrades. |
 | Packaging | The Go Linux executable cross-compiled. The production web build and the OpenAPI contract validated locally. A public deployment and a Docker-image runtime smoke test still need their respective environments. |
 
-The Go suite covers 17 tests, including 15 against PostgreSQL. Playwright covers seven desktop and mobile journeys. The four Vitest tests cover client data behavior. The three original checkout concurrency tests also passed five consecutive runs in the previous verification. Commands and prerequisites are in the [README](../README.md).
+The earlier fully provisioned Go suite covered 17 tests, including 15 against PostgreSQL. The current source suite contains 19 tests. Playwright previously covered seven desktop and mobile journeys. The four Vitest tests cover client data behavior. The three original checkout concurrency tests also passed five consecutive runs in the previous verification. Commands and prerequisites are in the [README](../README.md).
+
+## Current working-tree verification
+
+The December 19, 2026 help-center and assistant change compiled with Go 1.26.12. `go vet ./...` passed. `go test ./...` passed, although PostgreSQL-dependent integration cases skipped because `CHECKPOINT_TEST_DATABASE_URL` and a local PostgreSQL/Docker runtime were unavailable. TypeScript compilation, the Vite production build, and all four Vitest tests passed. `git diff --check` passed. Playwright was not run for this change. The assistant provider was not configured, so no external model call was made.
 
 ## Findings and follow-up
 
@@ -37,6 +41,7 @@ The Go suite covers 17 tests, including 15 against PostgreSQL. Playwright covers
 | Medium, fixed | A JSON null body could pass the empty-object endpoint decoder. | Mutation endpoints now require a JSON object; invalid-shape tests cover the change. |
 | Medium, release limit | Render Free PostgreSQL expires. | The deployment guide explains the 30-day window and a separate PostgreSQL option for longer review. |
 | Medium, in progress | Email verification, recovery, and broader abuse controls are absent. Authentication throttling now uses PostgreSQL buckets keyed by one-way digests, with concurrency tests. | The change is in local commits and has not yet been pushed or deployed. |
+| Medium, pending configuration | FAQ and AI assistant UI plus a server-side OpenAI Responses API route are present. | Configure and test the provider key and model in staging, review AI data-processing/privacy disclosures, and build admin publishing plus human support escalation before commercial support use. |
 | Medium, deferred | Synthetic keys are stored in the database, and the payment path is an inline simulation. | A real marketplace would require protected key storage, asynchronous provider integration and reconciliation. |
 | Low, deferred | Nine games do not establish search quality or latency at scale. Accessibility review covered key controls on desktop and a mobile viewport. | Add representative search judgments, production telemetry and an accessibility audit before expanding the scope. |
 

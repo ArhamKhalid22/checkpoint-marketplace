@@ -11,6 +11,7 @@ The browser and API share an origin. Send JSON objects on POST requests. Authent
 | `GET /api/home/trending`, `GET /api/home/deals` | Independent collections. Optional `region`. |
 | `GET /api/products` | Supports `q`, `platform`, `region`, `max`, `sort` and `deals=1`. Priced cards include the activation region of that offer. |
 | `GET /api/products/{slug}` | Product and all offers, including stock and fee breakdowns. |
+| `POST /api/support/assistant` | `{ "message": "...", "language": "en" }` (2–500 characters, language `en` or `lt`). Sends only the question and current public demo catalog, offer totals, activation-region labels, stock snapshot, and approved FAQ context to the configured OpenAI Responses API. Returns `{ "answer": "..." }`. Requires server-side `OPENAI_API_KEY` and `OPENAI_MODEL`; otherwise returns `503 assistant_unconfigured`. Rate-limited per client IP. No conversation or account/order data is persisted or provided to the model. |
 | `POST /api/cart` | `{ "offerIds": ["neon-divide-cache"], "region": "EU" }`. Recomputes totals with live availability. |
 | `GET /api/auth/me` | Current user or null. |
 | `POST /api/auth/register`, `POST /api/auth/login` | Accept an email and password and issue a session. |

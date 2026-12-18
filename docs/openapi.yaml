@@ -95,6 +95,35 @@ paths:
                   offers: { type: array, items: { $ref: "#/components/schemas/Offer" } }
         "404": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
+  /api/support/assistant:
+    post:
+      operationId: askSupportAssistant
+      summary: Ask the optional catalog and FAQ assistant
+      description: Requires server-side OPENAI_API_KEY and OPENAI_MODEL. The question and current public demo catalog, offers, price, activation-region labels, stock snapshot, and approved FAQ are sent to the configured model. Conversation, order, and account data are not stored or provided.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [message]
+              properties:
+                message: { type: string, minLength: 2, maxLength: 500 }
+                language: { type: string, enum: [en, lt], default: en }
+      responses:
+        "200":
+          description: Assistant answer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [answer]
+                properties:
+                  answer: { type: string }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
   /api/cart:
     post:
       operationId: previewCart

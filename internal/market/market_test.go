@@ -589,6 +589,29 @@ func TestWriteOriginPolicy(t *testing.T) {
 	}
 }
 
+func TestAssistantRequiresProviderConfigurationAndValidQuestion(t *testing.T) {
+	f := setup(t)
+	c := buyer(t)
+	f.send(c, "POST", "/api/support/assistant", map[string]string{"message": "What can I buy?"}, "").want(t, http.StatusServiceUnavailable, nil)
+	f.send(c, "POST", "/api/support/assistant", map[string]string{"message": "x"}, "").want(t, http.StatusBadRequest, nil)
+}
+
+func TestAssistantRejectsInvalidInputBeforeUsingDatabase(t *testing.T) {
+	for _, payload := range []string{
+		`{"message":"x","language":"en"}`,
+		`{"message":"How do I pay?","language":"fr"}`,
+	} {
+		s := &Server{}
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodPost, "/api/support/assistant", bytes.NewBufferString(payload))
+		if err := s.supportAssistant(w, r); err == nil {
+			t.Fatalf("expected invalid input error for %s", payload)
+		} else if apiErr, ok := err.(*fault); !ok || apiErr.Status != http.StatusBadRequest {
+			t.Fatalf("expected HTTP 400 fault for %s, got %v", payload, err)
+		}
+	}
+}
+
 func TestCartRevisionReusesOrderAcrossQuotesAndAllowsNewPurchase(t *testing.T) {
 	f := setup(t)
 	var clock atomic.Int64

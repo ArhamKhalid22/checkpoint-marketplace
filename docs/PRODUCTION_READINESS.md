@@ -7,13 +7,13 @@ Checkpoint is a deployed, end-to-end tested marketplace demonstration. It is not
 | Area | Present implementation | Production gap |
 | --- | --- | --- |
 | Application | React and TypeScript frontend, Go HTTP API, PostgreSQL, same-origin deployment | No staging environment, custom domain, monitoring, or verified restore procedure |
-| Accounts | Email and password registration, bcrypt hashes, hashed random session tokens, HTTP-only cookies, protected order endpoints | No Google OAuth, email verification, password reset, profiles, roles, export, or account deletion |
+| Accounts | Email and password registration, bcrypt hashes, hashed random session tokens, HTTP-only cookies, protected order endpoints, origin checks, and shared PostgreSQL-backed login throttling | No Google OAuth, email verification, password reset, MFA, profiles, roles, export, login history, or account deletion |
 | Catalog | Searchable fictional games, offers, regions, stock, and seller summaries | No seller-owned listings or verified supply; no upload or moderation workflow |
 | Orders | Server calculates totals, signs short-lived quotes, atomically claims inventory, and protects retries | Inventory consists of synthetic codes; no payment ledger, refunds, disputes, or reconciliation |
 | Payments | Test-only simulated approve/decline flow | No payment processor or seller payout integration. No card data is collected |
 | Seller operations | Read-only seller information in the buyer experience | No seller application, identity verification, dashboard, listings, order handling, or payouts |
 | Administration | No administrator role or dashboard | No moderation, access management, dispute handling, configurable fees, or audit trail |
-| Messaging and email | None | No private conversations, notifications, verification, recovery, or transactional email |
+| Messaging and email | Public searchable English/Lithuanian FAQ and a privacy-limited, server-side AI assistant integration. Assistant requires optional provider credentials. | No human ticketing, private conversations, transactional email, email verification, or recovery. AI feedback, admin FAQ editing, and human handoff are not implemented. |
 | Security operations | Bound SQL parameters, input validation, origin checks, security headers, secure cookies on Render, request timeouts, shared PostgreSQL-backed hashed authentication throttling | No broader abuse controls, security monitoring, or incident workflow |
 | Data and privacy | PostgreSQL persistence | No export/delete workflow, retention policy, backup/restore runbook, or reviewed privacy/legal pages |
 | Hosting | Public Render free web service and PostgreSQL database | Free database has a limited lifetime; no production retention or recovery commitment |
@@ -31,7 +31,7 @@ Use Stripe Connect for the marketplace payment and seller-payout model if the bu
 ### Phase 1: Account foundations
 
 - Add user profiles and explicit buyer, seller, and administrator roles with server-side authorization.
-- Add verified email, password recovery, Google OAuth, session revocation, account export, and account deletion.
+- Add verified email, password recovery, Google OAuth, MFA, session/device management, account export, and account deletion.
 - Add security audit events and broader shared abuse controls. Authentication throttling is now stored in PostgreSQL as short-lived one-way key digests, with concurrent database coverage.
 - Test role escalation, cross-account reads, CSRF/session handling, OAuth callback validation, email token expiry, and deletion/export behavior.
 
@@ -55,6 +55,7 @@ Use Stripe Connect for the marketplace payment and seller-payout model if the bu
 - Add private messaging with participant-scoped access, blocking, reporting, retention, and abuse handling.
 - Add administrator tools with enforced roles, least privilege, audit history, safe suspension, moderation, and dispute workflows.
 - Add transactional email templates and verify delivery, bounce, retry, and unsubscribe behavior as applicable.
+- The first FAQ and catalog-grounded AI assistant are now in the codebase. Configure and test the optional AI provider in staging. Add editorial/admin publishing controls, feedback, and human escalation before treating it as customer support.
 
 ### Phase 5: Production operations and launch review
 
@@ -69,11 +70,18 @@ No external payment or OAuth credentials are currently configured. Before the co
 
 - Google Cloud OAuth client and consent-screen configuration.
 - Stripe platform account and Connect eligibility/business verification. Start with test-mode API and webhook secrets.
+- OpenAI API project and server-side API key, plus a model enabled for that project. The assistant does not work as a generative service until configured.
 - A transactional email provider and verified sending domain.
 - A durable PostgreSQL plan with backups, plus a retention decision for the existing free database.
 - A domain and monitoring/error-reporting account if those services are selected.
 
 Credentials should be entered directly into the provider or Render secret manager. Do not paste secrets into chat, commit them, or place them in browser code. Legal eligibility, business verification, real seller sourcing, marketplace policies, and production launch approval remain owner decisions.
+
+## Lithuania and initial buyer-market scope
+
+The operating business is stated to be in Lithuania. The intended first buyer-market scope is the EU/EEA and UK. This does not resolve VAT treatment. The legal entity and VAT registration status, seller-of-record / deemed-supplier role, and classification of digital keys, licenses, and other products require review by a qualified Lithuanian accountant or tax adviser. VMI describes OSS as an optional simplification for certain cross-border supplies, depending on the scheme and transaction. See [VMI e-commerce VAT guidance](https://www.vmi.lt/evmi/e-prekyba-ir-pvm-nuo-2021-m.-liepos-1-d.). Stripe advertises Connect for marketplace platforms in Lithuania, but product eligibility and the precise funds flow still require Stripe approval. See [Stripe Lithuania Connect](https://stripe.com/en-lt/connect).
+
+The application still shows broad `EU`, `UK`, and `NA` activation-region fixtures. It does not implement country-level EU/EEA compatibility, VAT calculations, a Lithuanian legal-entity configuration, or real payment processing.
 
 ## Immediate next implementation step
 

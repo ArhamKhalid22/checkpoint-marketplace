@@ -2,9 +2,9 @@
 
 ## Initial market scope
 
-The intended first buyer-market scope is the EU/EEA and the UK. This is a market-selection decision, not confirmation that the application currently supports every country, currency, tax treatment, or activation rule in that scope. The current catalog and regional fields are still demo-level. Country-level rules must be recorded per offer before compatibility can be represented as confirmed.
+The operating business is stated to be established in Lithuania. The intended first buyer-market scope is the EU/EEA and the UK. This is a market-selection decision, not confirmation that the application currently supports every country, currency, tax treatment, or activation rule in that scope. The current catalog and regional fields are still demo-level. Country-level rules must be recorded per offer before compatibility can be represented as confirmed.
 
-The business establishment country, seller model, and tax responsibility have not been supplied. Tax configuration and any claim that a displayed price includes VAT remain launch-blocked until those inputs receive qualified review.
+The seller model, Lithuanian VAT status, product classification, and tax responsibility have not been supplied. Tax configuration and any claim that a displayed price includes VAT remain launch-blocked until those inputs receive qualified review. Lithuania's State Tax Inspectorate describes OSS as an optional way to simplify certain cross-border VAT obligations, but eligibility depends on the transactions and scheme involved. See [VMI's e-commerce and VAT guidance](https://www.vmi.lt/evmi/e-prekyba-ir-pvm-nuo-2021-m.-liepos-1-d.).
 
 ## Recommended source and review process
 

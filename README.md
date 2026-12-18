@@ -4,6 +4,8 @@ Checkpoint is a digital game-key marketplace for the Eneba Intern Assignment 202
 
 > **Demo only.** Checkpoint does not process real payments, onboard real sellers, or provide real game keys. Checkout is simulated. Do not use it to sell to customers or enter payment details. See the [production readiness audit](docs/PRODUCTION_READINESS.md) and [differentiation audit](docs/DIFFERENTIATION_AUDIT.md) for the gaps, phases, and required owner setup.
 
+The searchable [Help Center and FAQ](/help) is available in English and Lithuanian. The AI assistant is included in the interface and has a server-side OpenAI Responses API integration, but requires `OPENAI_API_KEY` and `OPENAI_MODEL` in the hosting secret manager. Until configured, it directs visitors to the factual demo FAQ. Do not enable it for customers until the provider's data-processing terms and privacy disclosures are reviewed.
+
 **Start with Neon Divide.** The cheapest list price is €15.99, but that seller’s fee takes its total to €20.19. The lowest total that activates in Europe is €17.33. Add it to the cart and use an individual demo account to see a declined payment, retry and key delivery.
 
 ## Run locally
@@ -44,7 +46,7 @@ npm --prefix web exec -- playwright install chromium
 npm --prefix web run test:e2e
 ```
 
-[Architecture](docs/ARCHITECTURE.md) · [Decision log](docs/DECISION_LOG.md) · [REST API and OpenAPI](docs/API.md) · [Test report and assignment scorecard](docs/TEST_REPORT.md) · [50-question interview guide](docs/INTERVIEW_GUIDE.md)
+[Architecture](docs/ARCHITECTURE.md) · [Decision log](docs/DECISION_LOG.md) · [REST API and OpenAPI](docs/API.md) · [Lithuania trust-evidence and tax launch policy](docs/TRUST_EVIDENCE_POLICY.md) · [Test report](docs/TEST_REPORT.md) · [50-question interview guide](docs/INTERVIEW_GUIDE.md)
 
 ## Deploy on Render
 

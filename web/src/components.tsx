@@ -139,7 +139,7 @@ function Footer() {
   return <footer className="footer">
     <div className="wrap footer-inner">
       <div><Wordmark /><p>Digital game keys. A marketplace demo for the Eneba engineering assignment.</p></div>
-      <nav aria-label="Footer"><Link to="/store">Store</Link><Link to="/store?deals=1&sort=discount">Deals</Link><Link to="/orders">Orders</Link></nav>
+      <nav aria-label="Footer"><Link to="/store">Store</Link><Link to="/store?deals=1&sort=discount">Deals</Link><Link to="/orders">Orders</Link><Link to="/help">Help & FAQ</Link></nav>
       <span>EUR · listed fees included · tax not configured · simulated payments</span>
     </div>
   </footer>
