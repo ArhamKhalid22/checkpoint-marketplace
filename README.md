@@ -24,7 +24,7 @@ With Go running, `npm --prefix web run dev` enables frontend hot reload. [.env.e
 
 ## Two-minute review
 
-1. Search for `neon dvie` from the header and open the match. Compare the fee and region status. Expand **Show other offers** to inspect sellers that cannot deliver a compatible key.
+1. Search for `neon dvie` from the header and open the match. Compare the €17.33 lowest eligible total with the €18.99 higher-rated seller. The screen shows the €1.66 premium and the demo rating evidence. Expand **Show other offers** to inspect incompatible offers.
 2. Add the lowest all-in offer to the cart. Continue to checkout and choose **Continue with a demo account**.
 3. Run **Decline payment**, then switch to **Approve payment**. Open order history to retrieve the same key.
 4. Reproduce the final-key race with `go test -race -v ./internal/market -run TestLastKeyRaceAndRetry` after setting `CHECKPOINT_TEST_DATABASE_URL`. Two independent buyers receive valid quotes for one key. One gets a receipt, the other gets a cart conflict. A replay returns the original receipt.

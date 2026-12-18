@@ -46,11 +46,13 @@ No real payments, seller portal, or distributed services are required for the re
 
 ## Checkout contract and locks
 
-Cart preview reads the server's current price, stock and compatibility. Checkout requires a session and a signed five-minute quote. The quote binds the buyer, region, nonce, offer IDs, base prices and fees. It does not reserve inventory.
+Cart preview reads the server's current price, stock and compatibility. Checkout requires a session and a signed five-minute quote. The quote binds the buyer, region, nonce, offer IDs, base prices, fees and optional cart revision. It does not reserve inventory.
 
 A commit locks the buyer row first to serialize idempotency checks for the same account. It then locks offer rows in a stable ID order to serialize overlapping carts without blocking purchases from unrelated offers. Under PostgreSQL's Read Committed isolation, the reads after a lock wait see inventory committed by the prior buyer. The checkout writes the order, claims each key, and writes each line in one transaction. A conditional key update and uniqueness constraints give the database a second line of defense. A decline, unavailable key or failed receipt write leaves no partial order.
 
-Same-account replays look up the idempotency key before quote validation. A replay returns the original receipt even after quote expiry. A reused key with a different payload is rejected, and an already-used quote cannot create another order.
+The browser shares a cart revision across tabs and creates a fresh revision when the offer IDs change. The buyer lock and unique buyer/cart index limit each revision to one order. A second approval from a different tab returns the original receipt. The idempotency key separately identifies one payment request and replays its exact response even after quote expiry. An interrupted attempt stays in the initiating tab through sign-in and only resumes for its original account.
+
+An offer card from a region-specific search carries that region into the offer page. From the all-regions catalog, the card carries the selected cheapest offer's region. Buyers explicitly switch their basket before adding an offer for a different region. Recommendations always use compatible in-stock offers. A higher-rated option must have at least 1,000 recorded demo sales and cost at most €2 more than the lowest total.
 
 ## Search and account boundaries
 

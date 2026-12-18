@@ -6,6 +6,18 @@ export const regionNames: Record<OfferRegion, string> = {
   EU: 'Europe', NA: 'North America', UK: 'United Kingdom', GLOBAL: 'Global',
 }
 export const regions: Region[] = ['EU', 'NA', 'UK']
+export function parseRegion(value: unknown): Region | undefined {
+  return regions.find(region => region === value)
+}
+
+export function checkoutID() {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 15) | 64
+  bytes[8] = (bytes[8] & 63) | 128
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
+}
 export const platforms = ['Steam', 'Xbox', 'PlayStation'] as const
 export type Platform = typeof platforms[number]
 
@@ -19,6 +31,7 @@ export interface Product {
   image: string
   retailCents: number
   priceCents: number | null
+  priceRegion?: OfferRegion
   discount: number
 }
 export interface Offer {
@@ -120,6 +133,19 @@ export function useDebounce(value: string, ms = 180) {
 export function compatible(offer: Pick<Offer, 'region'>, region: Region) {
   return offer.region === 'GLOBAL' || offer.region === region
 }
+
+export function offerOptions(offers: Offer[], region: Region) {
+  const byPrice = (a: Offer, b: Offer) =>
+    a.totalCents - b.totalCents || b.rating - a.rating || b.sales - a.sales || a.id.localeCompare(b.id)
+  const eligible = offers.filter(offer => offer.stock > 0 && compatible(offer, region)).sort(byPrice)
+  const lowest = eligible[0]
+  // Show a higher rating only when the premium is small and the seller has a sales history.
+  const higherRated = lowest && eligible
+    .filter(offer => offer.rating > lowest.rating && offer.sales >= 1000 && offer.totalCents - lowest.totalCents <= 200)
+    .sort((a, b) => b.rating - a.rating || byPrice(a, b))[0]
+  return { eligible, lowest, higherRated }
+}
+
 const formatter = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' })
 export const money = (cents: number) => formatter.format(cents / 100)
 export const count = (value: number) => new Intl.NumberFormat('en', { notation: 'compact' }).format(value)
@@ -127,4 +153,8 @@ export const date = (unix: number) => new Intl.DateTimeFormat('en', { dateStyle:
 export function catalogLink(params: Record<string, string> = {}) {
   const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value))
   return query.size ? `/store?${query}` : '/store'
+}
+export function productLink(slug: string, region?: Region) {
+  const path = `/game/${encodeURIComponent(slug)}`
+  return region ? `${path}?${new URLSearchParams({ region })}` : path
 }

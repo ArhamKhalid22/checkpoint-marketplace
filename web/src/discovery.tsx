@@ -1,7 +1,7 @@
 import { ArrowRight, CircleCheck, Gamepad2, Globe2, KeyRound, SlidersHorizontal, X } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Breadcrumb, Empty, Loading, PageHead, Problem, ProductCard, SectionTitle } from './components'
-import { money, platforms, regionNames, regions, useResource, type Campaign, type Collection, type Product } from './data'
+import { money, parseRegion, platforms, regionNames, regions, useResource, type Campaign, type Collection, type Product } from './data'
 import { useStore } from './state'
 
 function Hero() {
@@ -55,8 +55,10 @@ export function StorePage() {
   const query = params.get('q') ?? ''
   const platform = params.get('platform') ?? ''
   const deal = params.get('deals') === '1'
-  const activation = params.get('region') ?? region
-  const allRegions = activation === 'all'
+  const filterRegion = params.get('region')
+  const selectedRegion = parseRegion(filterRegion)
+  const activation = selectedRegion ?? region
+  const allRegions = filterRegion === 'all'
   const maxPrice = params.get('max') ?? ''
   const order = params.get('sort') ?? (deal ? 'discount' : 'popular')
   const apiParams = new URLSearchParams({ sort: order })
@@ -97,7 +99,7 @@ export function StorePage() {
         </fieldset>
         <fieldset><legend>Activation region</legend>
           <label className="sr-only" htmlFor="catalog-region">Filter by activation region</label>
-          <select id="catalog-region" value={activation} onChange={event => change('region', event.target.value)}>
+          <select id="catalog-region" value={allRegions ? 'all' : activation} onChange={event => change('region', event.target.value)}>
             <option value="all">All regions</option>
             {regions.map(value => <option value={value} key={value}>{regionNames[value]}</option>)}
           </select>
@@ -125,7 +127,9 @@ export function StorePage() {
           </select></label>
         </div>
         {result.error ? <Problem retry={result.retry}>{result.error}</Problem> : result.loading ? <Loading label="Finding games…" /> :
-          result.data?.items.length ? <div className="product-grid catalog-grid">{result.data.items.map(item => <ProductCard key={item.slug} item={item} />)}</div> :
+          result.data?.items.length ? <div className="product-grid catalog-grid">{result.data.items.map(item =>
+            <ProductCard key={item.slug} item={item} region={allRegions ? parseRegion(item.priceRegion) : selectedRegion}
+              showRegion={allRegions} />)}</div> :
           <Empty title="No games found" text="Try a shorter game name or change your filters."
             action={<button className="button secondary" onClick={() => setParams(deal ? { deals: '1' } : {})}>Clear search and filters</button>} />}
       </section>

@@ -120,6 +120,7 @@ type lockedQuote struct {
 	Region    string       `json:"r"`
 	ExpiresAt int64        `json:"e"`
 	Nonce     string       `json:"n"`
+	CartID    string       `json:"c,omitempty"`
 	Lines     []lockedLine `json:"l"`
 }
 
@@ -144,14 +145,25 @@ func (s *Server) quote(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	var req cartRequest
+	var req struct {
+		cartRequest
+		CartID string `json:"cartId,omitempty"`
+	}
 	if err := readJSON(w, r, &req); err != nil {
 		return err
 	}
-	if err := checkCart(req); err != nil {
+	if err := checkCart(req.cartRequest); err != nil {
 		return err
 	}
-	basket, err := loadCart(r.Context(), s.db, req)
+	var cartID string
+	if req.CartID != "" {
+		var ok bool
+		cartID, ok = checkoutID(req.CartID)
+		if !ok {
+			return invalid("Send a UUID for the cart revision.")
+		}
+	}
+	basket, err := loadCart(r.Context(), s.db, req.cartRequest)
 	if err != nil {
 		return err
 	}
@@ -163,7 +175,7 @@ func (s *Server) quote(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	payload, err := json.Marshal(lockedQuote{User: actor.ID, Region: req.Region, ExpiresAt: expires, Nonce: nonce, Lines: lockedLines(basket)})
+	payload, err := json.Marshal(lockedQuote{User: actor.ID, Region: req.Region, ExpiresAt: expires, Nonce: nonce, CartID: cartID, Lines: lockedLines(basket)})
 	if err != nil {
 		return err
 	}
@@ -182,18 +194,25 @@ func (s *Server) verifyQuote(token, userID string) (lockedQuote, error) {
 	}
 	data, err1 := codec.DecodeString(body)
 	mac, err2 := codec.DecodeString(signature)
-	if err1 != nil || err2 != nil || !hmac.Equal(s.sign(data), mac) ||
-		json.Unmarshal(data, &quote) != nil || quote.User != userID {
+	if err1 != nil || err2 != nil || !hmac.Equal(s.sign(data), mac) || json.Unmarshal(data, &quote) != nil {
 		return quote, invalid("The price quote does not belong to this session.")
 	}
-	if quote.ExpiresAt <= s.now().Unix() {
-		return quote, problem(http.StatusConflict, "quote_expired", "Your price quote expired. Review a new quote to continue.")
+	if quote.User != userID {
+		return quote, problem(http.StatusForbidden, "quote_owner_mismatch", "Sign in with the account that started this checkout.")
 	}
 	return quote, nil
 }
 
 func cartChanged() *fault {
 	return problem(http.StatusConflict, "cart_changed", "Your cart changed. Review current prices and availability before paying.")
+}
+
+func checkoutID(raw string) (string, bool) {
+	decoded, err := hex.DecodeString(strings.ReplaceAll(raw, "-", ""))
+	if err != nil || len(decoded) != 16 || len(raw) > 36 {
+		return "", false
+	}
+	return hex.EncodeToString(decoded), true
 }
 
 type orderItem struct {
@@ -229,12 +248,10 @@ func (s *Server) checkout(w http.ResponseWriter, r *http.Request) error {
 	if err := readJSON(w, r, &req); err != nil {
 		return err
 	}
-	idem := r.Header.Get("Idempotency-Key")
-	decoded, err := hex.DecodeString(strings.ReplaceAll(idem, "-", ""))
-	if err != nil || len(decoded) != 16 || len(idem) > 36 || req.Token == "" || (req.Payment != "approve" && req.Payment != "decline") {
+	idem, validID := checkoutID(r.Header.Get("Idempotency-Key"))
+	if !validID || req.Token == "" || (req.Payment != "approve" && req.Payment != "decline") {
 		return invalid("Send a payment scenario, a quote and a UUID idempotency key.")
 	}
-	idem = hex.EncodeToString(decoded)
 	requestHash := sha256.Sum256([]byte(req.Payment + "\x00" + req.Token))
 	ctx := r.Context()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -254,19 +271,7 @@ func (s *Server) checkout(w http.ResponseWriter, r *http.Request) error {
 		if !bytes.Equal(existingHash, requestHash[:]) {
 			return problem(http.StatusConflict, "idempotency_conflict", "This payment identifier already belongs to a different attempt.")
 		}
-		result, err := fetchOrders(ctx, tx, actor.ID, existingID)
-		if err != nil {
-			return err
-		}
-		if len(result) != 1 {
-			return errors.New("committed attempt has no receipt")
-		}
-		if err := tx.Commit(); err != nil {
-			return err
-		}
-		w.Header().Set("Idempotent-Replay", "true")
-		writeJSON(w, http.StatusOK, result[0])
-		return nil
+		return replayOrder(w, ctx, tx, actor.ID, existingID)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err
@@ -274,6 +279,21 @@ func (s *Server) checkout(w http.ResponseWriter, r *http.Request) error {
 	quote, err := s.verifyQuote(req.Token, actor.ID)
 	if err != nil {
 		return err
+	}
+	if quote.CartID != "" {
+		err := tx.QueryRowContext(ctx, "SELECT id FROM orders WHERE user_id=$1 AND cart_id=$2", actor.ID, quote.CartID).Scan(&existingID)
+		if err == nil {
+			if req.Payment == "decline" {
+				return problem(http.StatusConflict, "quote_used", "This cart was already paid. Your keys are available in order history.")
+			}
+			return replayOrder(w, ctx, tx, actor.ID, existingID)
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+	}
+	if quote.ExpiresAt <= s.now().Unix() {
+		return problem(http.StatusConflict, "quote_expired", "Your price quote expired. Review a new quote to continue.")
 	}
 	var consumed bool
 	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM orders WHERE user_id=$1 AND quote_nonce=$2)", actor.ID, quote.Nonce).Scan(&consumed); err != nil {
@@ -315,9 +335,9 @@ func (s *Server) checkout(w http.ResponseWriter, r *http.Request) error {
 	}
 	when := s.now().Unix()
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO orders (id,user_id,request_key,request_hash,quote_nonce,created_at,region,total_cents)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-	`, id, actor.ID, idem, requestHash[:], quote.Nonce, when, quote.Region, basket.Total); err != nil {
+		INSERT INTO orders (id,user_id,request_key,request_hash,quote_nonce,created_at,region,total_cents,cart_id)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,''))
+	`, id, actor.ID, idem, requestHash[:], quote.Nonce, when, quote.Region, basket.Total, quote.CartID); err != nil {
 		return err
 	}
 	result := order{ID: id, CreatedAt: when, Region: quote.Region, Total: basket.Total, Items: make([]orderItem, 0, len(basket.Lines))}
@@ -350,6 +370,22 @@ func (s *Server) checkout(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	writeJSON(w, http.StatusCreated, result)
+	return nil
+}
+
+func replayOrder(w http.ResponseWriter, ctx context.Context, tx *sql.Tx, userID, orderID string) error {
+	result, err := fetchOrders(ctx, tx, userID, orderID)
+	if err != nil {
+		return err
+	}
+	if len(result) != 1 {
+		return errors.New("committed attempt has no receipt")
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	w.Header().Set("Idempotent-Replay", "true")
+	writeJSON(w, http.StatusOK, result[0])
 	return nil
 }
 

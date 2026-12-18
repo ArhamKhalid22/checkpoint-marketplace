@@ -481,3 +481,71 @@ func TestWriteOriginPolicy(t *testing.T) {
 		}
 	}
 }
+
+func TestCartRevisionReusesOrderAcrossQuotesAndAllowsNewPurchase(t *testing.T) {
+	f := setup(t)
+	var clock atomic.Int64
+	clock.Store(time.Now().Unix())
+	f.server.now = func() time.Time { return time.Unix(clock.Load(), 0) }
+	c := f.demo(t)
+	const offer = "neon-divide-cache"
+	const cartID = "62c90b92-8382-48e9-abd1-1bfa48782535"
+	const nextCartID = "ff5c809a-661d-4594-903a-40cf26a91c47"
+
+	quote := func(client *http.Client, id string) string {
+		t.Helper()
+		var result struct{ Token string }
+		f.send(client, "POST", "/api/checkout/quote", map[string]any{
+			"region": "EU", "offerIds": []string{offer}, "cartId": id,
+		}, "").want(t, 200, &result)
+		return result.Token
+	}
+	q1, q2 := quote(c, cartID), quote(c, cartID)
+	if q1 == q2 {
+		t.Fatal("expected independently issued quotes")
+	}
+	var first, replay order
+	f.commit(c, q1, "b95e0f8e-ba87-4236-a223-2d8d561ff419", "approve").want(t, 201, &first)
+	clock.Add(int64(quoteLife/time.Second) + 1)
+	second := f.commit(c, q2, "f68d9a30-710a-4073-8d81-7c385ce78222", "approve")
+	second.want(t, 200, &replay)
+	if second.headers.Get("Idempotent-Replay") != "true" || replay.ID != first.ID || replay.Items[0].Key != first.Items[0].Key {
+		t.Fatal("the second quote for the same cart did not replay the first receipt")
+	}
+	var ownOrders struct{ Items []order }
+	f.send(c, "GET", "/api/orders", nil, "").want(t, 200, &ownOrders)
+	if len(ownOrders.Items) != 1 {
+		t.Fatalf("same cart produced %d orders", len(ownOrders.Items))
+	}
+	var next, other order
+	f.commit(c, quote(c, nextCartID), "c3704a45-4dd7-4e99-9215-e96844afc6e8", "approve").want(t, 201, &next)
+	otherBuyer := f.demo(t)
+	f.commit(otherBuyer, q2, "15ef56b4-7331-497f-81ff-b7c1bcab2203", "approve").want(t, 403, nil)
+	f.commit(otherBuyer, quote(otherBuyer, cartID), "3e72cbf9-b685-4397-a2d9-17827b6bc9d9", "approve").want(t, 201, &other)
+	if next.ID == first.ID || other.ID == first.ID || next.Items[0].Key == first.Items[0].Key || other.Items[0].Key == first.Items[0].Key {
+		t.Fatal("a new cart or different buyer should receive a distinct receipt and key")
+	}
+}
+
+func TestCatalogReturnsRegionOfLowestAvailablePrice(t *testing.T) {
+	f := setup(t)
+	c := buyer(t)
+	for _, scope := range []struct {
+		query, offerRegion string
+		price              int
+	}{
+		{"", "UK", 1699},
+		{"&region=EU", "EU", 1733},
+		{"&region=NA", "GLOBAL", 1899},
+	} {
+		var result struct{ Items []product }
+		f.send(c, "GET", "/api/products?q=Neon+Divide"+scope.query, nil, "").want(t, 200, &result)
+		if len(result.Items) != 1 {
+			t.Fatalf("expected one title for %q", scope.query)
+		}
+		p := result.Items[0]
+		if p.Price == nil || *p.Price != scope.price || p.PriceRegion == nil || *p.PriceRegion != scope.offerRegion {
+			t.Fatalf("wrong price or price region for %q", scope.query)
+		}
+	}
+}

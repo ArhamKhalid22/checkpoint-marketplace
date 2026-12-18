@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { ArrowRight, Check, ChevronRight, CircleCheck, Copy, CreditCard, FlaskConical, Globe2, KeyRound, LockKeyhole, ShoppingBag, Trash2 } from 'lucide-react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { BackLink, Breadcrumb, Empty, Loading, PageHead, PlatformIcon, Problem } from './components'
-import { ApiError, date, describe, money, post, regionNames, useResource, type Cart, type Order, type Quote, type User } from './data'
+import { ApiError, checkoutID, date, describe, money, post, regionNames, useResource, type Cart, type Order, type Platform, type Quote, type Region, type User } from './data'
 import { useStore } from './state'
 
 function signedInPath(path: string) { return `/signin?next=${encodeURIComponent(path)}` }
@@ -130,19 +130,22 @@ export function SignInPage() {
 }
 
 type Payment = 'approve' | 'decline'
-interface Attempt { token: string; key: string; payment: Payment; owner: string }
+interface Attempt { token: string; key: string; payment: Payment; owner: string; cartId?: string; region?: Region }
 const recoveryKey = 'checkpoint-payment-attempt'
 function getAttempt(owner: string): Attempt | null {
   try {
-    const raw = sessionStorage.getItem(recoveryKey)
+    const raw = sessionStorage.getItem(`${recoveryKey}:${owner}`) ?? sessionStorage.getItem(recoveryKey)
     const value = raw ? JSON.parse(raw) as Attempt : null
     return value?.owner === owner && typeof value.token === 'string' && typeof value.key === 'string' ? value : null
   } catch { return null }
 }
-function rememberAttempt(attempt: Attempt | null) {
+function rememberAttempt(owner: string, attempt: Attempt | null) {
   try {
-    if (attempt) sessionStorage.setItem(recoveryKey, JSON.stringify(attempt))
-    else sessionStorage.removeItem(recoveryKey)
+    const key = `${recoveryKey}:${owner}`
+    if (attempt) sessionStorage.setItem(key, JSON.stringify(attempt))
+    else sessionStorage.removeItem(key)
+    const legacy = sessionStorage.getItem(recoveryKey)
+    if (legacy && JSON.parse(legacy)?.owner === owner) sessionStorage.removeItem(recoveryKey)
   } catch { /* the attempt remains in memory */ }
 }
 
@@ -154,9 +157,9 @@ export function CheckoutPage() {
 }
 
 function Checkout({ owner }: { owner: string }) {
-  const { cart, region, removePurchased } = useStore()
+  const { cart, cartId, region, removePurchased, setUser, notify } = useStore()
   const navigate = useNavigate()
-  const request = JSON.stringify({ offerIds: cart, region })
+  const request = cart.length && cartId ? JSON.stringify({ offerIds: cart, region, cartId }) : null
   const [reload, retry] = useState(0)
   const [price, setPrice] = useState<{ key: string; quote?: Quote; error?: string }>()
   const [recovery, setRecovery] = useState<Attempt | null>(() => getAttempt(owner))
@@ -164,38 +167,53 @@ function Checkout({ owner }: { owner: string }) {
   const [failure, setFailure] = useState<{ message: string; code?: string }>()
   const [pending, setPending] = useState(false)
   const inFlight = useRef(false)
-  const key = request + reload
+  const key = `${request ?? ''}|${reload}`
   useEffect(() => {
-    if (recovery || JSON.parse(request).offerIds.length === 0) return
+    if (recovery || !request) return
     const controller = new AbortController()
     post<Quote>('/api/checkout/quote', JSON.parse(request), undefined, controller.signal).then(
       quote => setPrice({ key, quote }),
-      error => { if (!controller.signal.aborted) setPrice({ key, error: describe(error) }) },
+      error => {
+        if (controller.signal.aborted) return
+        if (error instanceof ApiError && error.code === 'sign_in_required') { setUser(null); return }
+        setPrice({ key, error: describe(error) })
+      },
     )
     return () => controller.abort()
-  }, [request, key, recovery])
+  }, [request, key, recovery, setUser])
 
   const state = price?.key === key ? price : undefined
   const quote = state?.quote
   const buttonTitle = payment === 'decline' ? 'Run declined payment' : quote ? `Pay ${money(quote.cart.totalCents)} in demo` : 'Pay in demo'
   async function pay() {
     if (inFlight.current || (!quote && !recovery)) return
-    const attempt = recovery ?? { token: quote!.token, payment, key: crypto.randomUUID(), owner }
+    const attempt = recovery ?? { token: quote!.token, payment, key: checkoutID(), owner, cartId: cartId ?? undefined, region }
     inFlight.current = true
-    rememberAttempt(attempt)
+    rememberAttempt(owner, attempt)
     setPending(true)
     setFailure(undefined)
     try {
-      const receipt = await post<Order>('/api/checkout/commit', { token: attempt.token, payment: attempt.payment }, { 'Idempotency-Key': attempt.key })
-      rememberAttempt(null)
-      removePurchased(receipt.items.map(item => item.offerId))
+      const receipt = await post<Order>(
+        '/api/checkout/commit', { token: attempt.token, payment: attempt.payment },
+        { 'Idempotency-Key': attempt.key }, AbortSignal.timeout(15_000),
+      )
+      rememberAttempt(owner, null)
+      removePurchased(receipt.items.map(item => item.offerId), attempt.cartId)
+      if (attempt.region && receipt.region !== attempt.region) {
+        notify(`This cart was already paid for ${regionNames[receipt.region]}.`)
+      }
       navigate(`/orders/${receipt.id}`, { replace: true, state: { purchased: true } })
     } catch (error) {
-      const known = error instanceof ApiError && error.status < 500
-      if (known) { rememberAttempt(null); setRecovery(null) }
+      const code = error instanceof ApiError ? error.code : undefined
+      if (code === 'sign_in_required' || code === 'quote_owner_mismatch') {
+        setUser(null)
+        return
+      }
+      const resolved = ['payment_declined', 'cart_changed', 'quote_expired', 'quote_used', 'idempotency_conflict', 'invalid_request'].includes(code ?? '')
+      if (resolved) { rememberAttempt(owner, null); setRecovery(null) }
       else { setRecovery(attempt) }
-      setFailure({ message: describe(error), code: error instanceof ApiError ? error.code : undefined })
-      if (known && recovery && error instanceof ApiError && error.code === 'quote_expired') retry(value => value + 1)
+      setFailure({ message: describe(error), code: recovery && code === 'quote_expired' ? undefined : code })
+      if (resolved && recovery) retry(value => value + 1)
     } finally { inFlight.current = false; setPending(false) }
   }
   const stale = failure?.code === 'cart_changed' || failure?.code === 'quote_expired' || failure?.code === 'quote_used'
@@ -271,6 +289,12 @@ function History() {
   </div>
 }
 
+const activationGuides: Record<Platform, string> = {
+  Steam: 'https://help.steampowered.com/en/faqs/view/2A12-9D79-C3D7-F870',
+  Xbox: 'https://www.xbox.com/en-US/redeem',
+  PlayStation: 'https://www.playstation.com/en-us/support/store/redeem-ps-store-voucher-code/',
+}
+
 function Receipt() {
   const { id } = useParams()
   const location = useLocation()
@@ -297,7 +321,12 @@ function Receipt() {
             </div>
             <span className="delivered"><CircleCheck size={16} /> Delivered</span>
           </article>)}
-          <p className="summary-note"><FlaskConical size={17} /> These synthetic keys are for the marketplace demo.</p>
+          <details className="panel redemption-guides">
+            <summary><KeyRound size={17} /> Activation guides</summary>
+            <p>The keys above are synthetic. Use these official guides for retail keys.</p>
+            <ul>{[...new Set(order.items.map(item => item.platform))].map(platform =>
+              <li key={platform}><a href={activationGuides[platform]} target="_blank" rel="noreferrer">{platform} activation guide</a></li>)}</ul>
+          </details>
           <BackLink to="/orders">Back to order history</BackLink>
         </div>}
   </div>

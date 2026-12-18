@@ -29,4 +29,8 @@ test('filter on mobile, then block a cart offer when the buyer region changes', 
   await expect(page.getByRole('link', { name: 'Continue to checkout' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Remove Hollow Circuit from cart' }).click()
   await expect(page.getByRole('heading', { name: 'Your cart is empty' })).toBeVisible()
+
+  await page.goto('/game/neon-divide?region=UK')
+  await expect(page.getByRole('button', { name: 'Switch to United Kingdom and add Loot Station offer for €16.99 to cart' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false)
 })

@@ -153,7 +153,21 @@ paths:
       operationId: quoteCheckout
       summary: Sign a five-minute quote without reserving stock
       security: [{ SessionCookie: [] }]
-      requestBody: { $ref: "#/components/requestBodies/CartRequest" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [offerIds, region]
+              properties:
+                offerIds: { $ref: "#/components/schemas/CartRequest/properties/offerIds" }
+                region: { $ref: "#/components/schemas/Region" }
+                cartId:
+                  type: string
+                  format: uuid
+                  description: Optional shared identity for the current cart revision. Generate a new UUID when the offer IDs change.
       responses:
         "200":
           description: A signed quote scoped to this buyer and basket
@@ -193,7 +207,7 @@ paths:
                 payment: { enum: [approve, decline] }
       responses:
         "200":
-          description: Original receipt returned for a replay
+          description: Original receipt for the same payment attempt or an already-paid cart revision owned by this account
           headers:
             Idempotent-Replay:
               schema: { type: string, const: "true" }
@@ -203,6 +217,7 @@ paths:
         "201": { $ref: "#/components/responses/Order" }
         "401": { $ref: "#/components/responses/Error" }
         "402": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
   /api/orders:
@@ -347,6 +362,9 @@ components:
         priceCents:
           type: [integer, "null"]
           description: Lowest current all-in price on a catalog card. The product-detail response supplies prices on its offers.
+        priceRegion:
+          $ref: "#/components/schemas/OfferRegion"
+          description: Activation region of the offer behind the lowest catalog price, when priced.
         discount: { type: integer, minimum: 0, maximum: 100 }
     Offer:
       type: object

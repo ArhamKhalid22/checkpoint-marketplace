@@ -11,7 +11,7 @@ Open the app and narrate the Neon Divide checkout first. Search for `neon dvie`,
 5. **How is the homepage dynamic?** Hero, trending and deals each request their own endpoint. Campaign copy and collection metadata come from PostgreSQL, and collection products use live offer data.
 6. **What happens when one homepage block fails?** That block renders an error with a retry action. The other blocks have separate requests and continue to render.
 7. **Why are search and filters encoded in the URL?** Buyers can reload or share the same catalog view, and browser back/forward makes sense. The catalog component converts those parameters into a typed request to Go.
-8. **Where does the cart live?** React stores offer IDs and the region in local browser storage. The Go server recomputes prices, checks eligibility, and decides whether checkout can proceed.
+8. **Where does the cart live?** React stores offer IDs, a cart revision and the region in local browser storage. Tabs pick up changes through storage events. Go recomputes prices and eligibility and uses the signed cart revision to recognize an already-paid basket.
 
 ## Data and search
 
@@ -31,7 +31,7 @@ Open the app and narrate the Neon Divide checkout first. Search for `neon dvie`,
 19. **Why use integer cents?** Integer addition is exact for amounts like €16.74 and €0.59. Go adds 1674 and 59, and React formats the result as €17.33.
 20. **How is the recommended offer selected?** The backend orders offers by base plus fee, then rating and ID. The product page picks the first in-stock offer compatible with the selected region.
 21. **What is the price example a reviewer should try?** In Europe, the €15.99 listing has a €4.20 fee, so it totals €20.19. The €16.74 listing has a €0.59 fee and totals €17.33.
-22. **What does a quote contain?** It binds the account, region, nonce, expiry and the offer IDs, base prices and fees. Go signs the payload so a caller cannot change a field without invalidating the signature.
+22. **What does a quote contain?** It binds the account, region, nonce, expiry, cart revision and the offer IDs, base prices and fees. Go signs the payload so changes invalidate the signature.
 23. **Why does the quote last five minutes?** It gives the buyer time to review and prevents a stale confirmation from being actionable indefinitely. Stock is checked again when the buyer pays.
 24. **Does a quote reserve a key?** A quote only records the current terms. A pending quote can lose the final key to another buyer; the payment request gets a conflict and asks the user to review the cart.
 25. **What is a database transaction here?** It groups the order, key claims and receipt rows into one unit. Commit makes the full result durable, and rollback removes partial writes.
@@ -41,7 +41,7 @@ Open the app and narrate the Neon Divide checkout first. Search for `neon dvie`,
 29. **How does the losing buyer see that the final key disappeared?** The cart read runs after acquiring the offer lock. At Read Committed isolation, that new statement sees the winner's committed key claim and reports a stale cart.
 30. **What if another write path appears later?** The conditional key update requires an unclaimed key, and the order-line constraint prevents assigning one key to multiple receipt lines. New writers still need to follow the same locking protocol.
 31. **What is the idempotency key?** It identifies one payment attempt for one account. The same key and payload return the original order; changing the payload with that key is a conflict.
-32. **How do you recover a successful checkout when the response is lost?** The browser keeps the token, action and attempt ID in session storage. The server looks up a completed attempt before validating its quote expiry and returns the original receipt.
+32. **How do you recover a successful checkout when the response is lost?** The browser keeps the token, action and attempt ID in session storage for the original buyer. If the session expires, the buyer signs back into that account and resends the same attempt. Go looks up its receipt before checking quote expiry. A separate approval for the same cart revision can also recover the receipt.
 33. **What proves rollback is real?** An integration test forces PostgreSQL to reject the second receipt line after writes have started. It then verifies zero orders and claimed keys remain, removes the test trigger and retries successfully.
 34. **How would real payments change this design?** The payment provider cannot join the local transaction. The app would need persistent payment states, verified provider events, retryable fulfillment and an explicit compensation policy.
 

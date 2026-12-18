@@ -1,6 +1,6 @@
 # Verification report
 
-Local verification on December 16, 2026 used PostgreSQL 18.7, the production Vite build, and desktop Chromium plus Playwright's Pixel 7 profile. Browser tests ran against the real Go API and a disposable PostgreSQL schema.
+Local verification on December 18, 2026 used PostgreSQL 18.7, the production Vite build, and desktop Chromium plus Playwright's Pixel 7 profile. Browser tests ran against the real Go API and a disposable PostgreSQL schema.
 
 ## Evidence
 
@@ -8,6 +8,9 @@ Local verification on December 16, 2026 used PostgreSQL 18.7, the production Vit
 | --- | --- |
 | Concurrent final-key purchase | Two authorized buyers each had a valid quote. The race returned one HTTP 201 and one HTTP 409, with one key allocated. |
 | Concurrent retry and reversed cart line order | One account submitted the same attempt twice while another account submitted the same offers in reverse order. There were two completed orders, four distinct keys, and one replay of the first receipt. |
+| Same cart in two tabs | The two browser requests reached the API together with separate quotes. They returned HTTP 201 and 200 with one receipt and key. API coverage also checked that a new cart can buy again and another account cannot replay the first receipt. |
+| Dropped response and reauthentication | The test committed the final available key, dropped the response, revoked the browser session, and signed back in. The original attempt returned the same receipt and key despite zero stock, and order history showed one order. |
+| Region continuity and offer guidance | The UK catalog and the all-regions catalog both carried the €16.99 price to UK offers. The explicit switch preserved that total through checkout. The Europe comparison showed Pixel Vault's €1.66 premium and the demo rating evidence. |
 | Lock isolation | A checkout completed for one offer while a separate database transaction held the lock for another offer. |
 | Transaction rollback | A test trigger rejected the second receipt line. The database had zero claimed keys and zero orders after rollback. The same attempt succeeded once the trigger was removed. |
 | Checkout validation | The API rejected stale base/fee splits, expired quotes, region mismatches, unavailable stock and the reuse of a completed quote for a new attempt. A committed replay still returned its receipt after the quote expired. |
@@ -15,11 +18,11 @@ Local verification on December 16, 2026 used PostgreSQL 18.7, the production Vit
 | Request validation | Invalid catalog filters, a non-object JSON body, duplicated offer IDs, unexpected price fields and a mismatched write origin were rejected. A closed database connection returned failed readiness. |
 | Desktop browser | Global typo autocomplete, seller comparison, cart, decline, approve, return to order history, registration and sign-in passed. |
 | Mobile browser | Catalog controls, sort, a compatible offer, region changes, removal of an incompatible item, and horizontal overflow checks passed. |
-| Client data behavior | Three Vitest tests covered URL encoding, display currency, activation matching, structured API failures and empty success. |
+| Client data behavior | Four Vitest tests covered offer selection, URL encoding, currency, activation matching, structured API failures and empty success. |
 | Dependency checks | npm audit and govulncheck reported zero vulnerabilities after the Vitest and Go crypto upgrades. |
 | Packaging | The Go Linux executable cross-compiled. The production web build and the OpenAPI contract validated locally. A public deployment and a Docker-image runtime smoke test still need their respective environments. |
 
-The Go suite covers 12 tests, including 11 against PostgreSQL. The three core concurrency tests also passed five consecutive runs. Commands and prerequisites are in the [README](../README.md).
+The Go suite covers 14 tests, including 13 against PostgreSQL. Playwright covers seven desktop and mobile journeys. The three original concurrency tests also passed five consecutive runs in the previous verification. Commands and prerequisites are in the [README](../README.md).
 
 ## Findings and follow-up
 
@@ -34,7 +37,7 @@ The Go suite covers 12 tests, including 11 against PostgreSQL. The three core co
 | Medium, deferred | Synthetic keys are stored in the database, and the payment path is an inline simulation. | A real marketplace would require protected key storage, asynchronous provider integration and reconciliation. |
 | Low, deferred | Nine games do not establish search quality or latency at scale. Accessibility review covered key controls on desktop and a mobile viewport. | Add representative search judgments, production telemetry and an accessibility audit before expanding the scope. |
 
-The defensive SQL review checked that request values are bound separately from query text. Tests used local fixtures and verified accepted and rejected behavior. The build measured about 97 kB of gzip-compressed entry JavaScript and 7 kB of gzip-compressed CSS. These are bundle sizes. Network latency and production load were outside this verification.
+The defensive SQL review checked that request values are bound separately from query text. Tests used local fixtures and verified accepted and rejected behavior. The build measured about 99 kB of gzip-compressed entry JavaScript and 7 kB of gzip-compressed CSS. These are bundle sizes. Network latency and production load were outside this verification.
 
 ## Assignment scorecard
 

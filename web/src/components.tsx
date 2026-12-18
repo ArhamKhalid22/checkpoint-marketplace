@@ -4,7 +4,7 @@ import {
   ArrowDown, ArrowLeft, ArrowRight, Check, ChevronDown, CircleAlert, Flame, Gamepad2, Globe2,
   Grid2X2, KeyRound, LayoutGrid, LoaderCircle, Monitor, Search, ShoppingBag, Tag, UserRound, X,
 } from 'lucide-react'
-import { catalogLink, money, regionNames, regions, useDebounce, useResource, type Platform, type Product } from './data'
+import { catalogLink, money, productLink, regionNames, regions, useDebounce, useResource, type Platform, type Product, type Region } from './data'
 import { useStore } from './state'
 
 export function PlatformIcon({ platform, size = 16 }: { platform: Platform; size?: number }) {
@@ -162,15 +162,15 @@ export function Layout() {
   </>
 }
 
-export function ProductCard({ item }: { item: Product }) {
-  return <Link className="product-card" to={`/game/${item.slug}`}>
+export function ProductCard({ item, region, showRegion }: { item: Product; region?: Region; showRegion?: boolean }) {
+  return <Link className="product-card" to={productLink(item.slug, region)}>
     <div className="card-art">
       <img src={item.image} alt="" loading="lazy" width="412" height="412" />
       {item.discount > 0 && <span className="discount">−{item.discount}%</span>}
       <span className="card-platform"><PlatformIcon platform={item.platform} size={14} />{item.platform}</span>
     </div>
     <div className="card-main">
-      <span className="card-genre">{item.genre}</span>
+      <span className="card-genre">{item.genre}{showRegion && item.priceRegion ? ` · ${regionNames[item.priceRegion]}` : ''}</span>
       <h3>{item.title}</h3>
       <div className="card-price">
         {item.priceCents === null ? <span className="muted">Unavailable</span> : <>
