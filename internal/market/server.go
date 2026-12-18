@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -28,12 +29,13 @@ type Config struct {
 }
 
 type Server struct {
-	db            *sql.DB
-	secret        []byte
-	secureCookies bool
-	now           func() time.Time
-	dummyHash     []byte
-	authLimit     *attemptLimit
+	db              *sql.DB
+	secret          []byte
+	secureCookies   bool
+	now             func() time.Time
+	dummyHash       []byte
+	authCleanupMu   sync.Mutex
+	lastAuthCleanup int64
 }
 
 func Open(ctx context.Context, config Config) (*Server, error) {
@@ -55,7 +57,7 @@ func Open(ctx context.Context, config Config) (*Server, error) {
 		db.Close()
 		return nil, fmt.Errorf("open marketplace database: %w", err)
 	}
-	s := &Server{db: db, secret: []byte(config.QuoteSecret), secureCookies: config.SecureCookies, now: time.Now, authLimit: newAttemptLimit()}
+	s := &Server{db: db, secret: []byte(config.QuoteSecret), secureCookies: config.SecureCookies, now: time.Now}
 	if len(s.secret) == 0 {
 		s.secret = make([]byte, 32)
 		if _, err := rand.Read(s.secret); err != nil {

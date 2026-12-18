@@ -331,6 +331,73 @@ func TestRegisterSignOutAndSignBackIn(t *testing.T) {
 	}
 }
 
+func TestAuthAttemptLimitIsSharedAndWindowed(t *testing.T) {
+	f := setup(t)
+	request := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	allowed := int32(0)
+	var wg sync.WaitGroup
+	for range 24 {
+		wg.Go(func() {
+			ok, err := f.server.allowAuthAttempt(request, "email:shared@example.test", 12)
+			if err != nil {
+				t.Errorf("record auth attempt: %v", err)
+				return
+			}
+			if ok {
+				atomic.AddInt32(&allowed, 1)
+			}
+		})
+	}
+	wg.Wait()
+	if allowed != 12 {
+		t.Fatalf("allowed %d attempts, want exactly 12", allowed)
+	}
+	rows, err := f.server.db.Query("SELECT key_hash, attempts FROM auth_attempt_buckets")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var buckets int
+	for rows.Next() {
+		var digest []byte
+		var attempts int
+		if err := rows.Scan(&digest, &attempts); err != nil {
+			t.Fatal(err)
+		}
+		if len(digest) != 32 || attempts != 12 {
+			t.Fatalf("unexpected rate limit row: digest length %d, attempts %d", len(digest), attempts)
+		}
+		buckets++
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if buckets != 1 {
+		t.Fatalf("stored %d buckets, want one", buckets)
+	}
+	f.server.now = func() time.Time { return time.Now().Add(61 * time.Second) }
+	if ok, err := f.server.allowAuthAttempt(request, "email:shared@example.test", 12); err != nil || !ok {
+		t.Fatalf("expired window did not reset: allowed=%v err=%v", ok, err)
+	}
+}
+
+func TestClientIPUsesTrustedRenderHeader(t *testing.T) {
+	request := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	request.RemoteAddr = "10.0.0.12:1000"
+	request.Header.Set("X-Forwarded-For", "198.51.100.45")
+	if got := clientIP(request); got != "10.0.0.12" {
+		t.Fatalf("untrusted forwarded header selected client IP %q", got)
+	}
+	request.Header.Set("CF-Connecting-IP", "203.0.113.8")
+	if got := clientIP(request); got != "203.0.113.8" {
+		t.Fatalf("Render client IP header returned %q", got)
+	}
+	request.Header.Set("CF-Connecting-IP", "invalid")
+	if got := clientIP(request); got != "10.0.0.12" {
+		t.Fatalf("invalid trusted header should fall back to socket IP, got %q", got)
+	}
+}
+
 func TestOppositeCartOrderAndConcurrentReplay(t *testing.T) {
 	f := setup(t)
 	first := "neon-divide-vault"

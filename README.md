@@ -2,6 +2,8 @@
 
 Checkpoint is a digital game-key marketplace for the Eneba Intern Assignment 2027. It uses React, TypeScript, Go, and PostgreSQL. The games, prices, sellers and keys are fictional.
 
+> **Demo only.** Checkpoint does not process real payments, onboard real sellers, or provide real game keys. Checkout is simulated. Do not use it to sell to customers or enter payment details. See the [production readiness audit](docs/PRODUCTION_READINESS.md) for the gaps, release phases, and required owner setup.
+
 **Start with Neon Divide.** The cheapest list price is €15.99, but that seller’s fee takes its total to €20.19. The lowest total that activates in Europe is €17.33. Add it to the cart and use an individual demo account to see a declined payment, retry and key delivery.
 
 ## Run locally

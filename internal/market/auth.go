@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/mail"
 	"strings"
-	"sync"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -28,39 +27,52 @@ func passwordHash(value string) ([]byte, error) {
 	return bcrypt.GenerateFromPassword([]byte(value), bcrypt.DefaultCost)
 }
 
-type attemptSlot struct {
-	count int
-	until time.Time
-}
-type attemptLimit struct {
-	mu      sync.Mutex
-	entries map[string]attemptSlot
+func clientIP(r *http.Request) string {
+	// Render routes public traffic through Cloudflare and overwrites this header.
+	// X-Forwarded-For can contain caller-supplied values, so it is not trusted here.
+	if address := net.ParseIP(strings.TrimSpace(r.Header.Get("CF-Connecting-IP"))); address != nil {
+		return address.String()
+	}
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		if address := net.ParseIP(host); address != nil {
+			return address.String()
+		}
+		return host
+	}
+	return r.RemoteAddr
 }
 
-func newAttemptLimit() *attemptLimit { return &attemptLimit{entries: make(map[string]attemptSlot)} }
-func (l *attemptLimit) allow(key string, limit int, now time.Time) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if len(l.entries) >= 2048 {
-		for k, slot := range l.entries {
-			if !now.Before(slot.until) {
-				delete(l.entries, k)
-			}
+func (s *Server) allowAuthAttempt(r *http.Request, key string, limit int) (bool, error) {
+	now := s.now().Unix()
+	digest := sha256.Sum256([]byte("checkpoint-auth:" + key))
+	var attempts int
+	err := s.db.QueryRowContext(r.Context(), `
+		INSERT INTO auth_attempt_buckets(key_hash, window_start, attempts, expires_at)
+		VALUES ($1, $2::BIGINT, 1, $2::BIGINT + 60)
+		ON CONFLICT(key_hash) DO UPDATE SET
+			window_start = CASE WHEN auth_attempt_buckets.window_start <= EXCLUDED.window_start - 60 THEN EXCLUDED.window_start ELSE auth_attempt_buckets.window_start END,
+			attempts = CASE WHEN auth_attempt_buckets.window_start <= EXCLUDED.window_start - 60 THEN 1 ELSE auth_attempt_buckets.attempts + 1 END,
+			expires_at = CASE WHEN auth_attempt_buckets.window_start <= EXCLUDED.window_start - 60 THEN EXCLUDED.expires_at ELSE auth_attempt_buckets.expires_at END
+		WHERE auth_attempt_buckets.window_start <= EXCLUDED.window_start - 60 OR auth_attempt_buckets.attempts < $3::INTEGER
+		RETURNING attempts
+	`, digest[:], now, limit).Scan(&attempts)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	// Expired buckets contain only one-way digests. Opportunistic cleanup keeps the
+	// shared limiter bounded without a background goroutine or external cache.
+	s.authCleanupMu.Lock()
+	defer s.authCleanupMu.Unlock()
+	if now-s.lastAuthCleanup >= 60 {
+		if _, err := s.db.ExecContext(r.Context(), "DELETE FROM auth_attempt_buckets WHERE expires_at <= $1", now); err != nil {
+			return false, err
 		}
-		if len(l.entries) >= 2048 {
-			return false
-		}
+		s.lastAuthCleanup = now
 	}
-	slot := l.entries[key]
-	if !now.Before(slot.until) {
-		slot = attemptSlot{until: now.Add(time.Minute)}
-	}
-	if slot.count >= limit {
-		return false
-	}
-	slot.count++
-	l.entries[key] = slot
-	return true
+	return true, nil
 }
 
 func (s *Server) auth(mode string) endpoint {
@@ -74,9 +86,12 @@ func (s *Server) auth(mode string) endpoint {
 		}
 		ctx := r.Context()
 		email := strings.ToLower(strings.TrimSpace(body.Email))
-		ip, _, _ := net.SplitHostPort(r.RemoteAddr)
 		throttled := problem(http.StatusTooManyRequests, "auth_limit", "Too many attempts. Try again in a minute.")
-		if !s.authLimit.allow("ip:"+ip, 60, s.now()) {
+		allowed, err := s.allowAuthAttempt(r, "ip:"+clientIP(r), 60)
+		if err != nil {
+			return err
+		}
+		if !allowed {
 			return throttled
 		}
 		switch mode {
@@ -97,7 +112,11 @@ func (s *Server) auth(mode string) endpoint {
 			if len(body.Password) > 72 || len(body.Password) == 0 {
 				return invalid("Enter a password of up to 72 bytes.")
 			}
-			if !s.authLimit.allow("email:"+email, 12, s.now()) {
+			allowed, err := s.allowAuthAttempt(r, "email:"+email, 12)
+			if err != nil {
+				return err
+			}
+			if !allowed {
 				return throttled
 			}
 		}
