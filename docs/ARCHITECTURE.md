@@ -9,7 +9,7 @@ Checkpoint presents a fictional digital game-key marketplace for the Eneba Inter
 | 1 | Browse all games, filter by platform, activation region and price, and sort results. | Catalog API and browser tests cover filters and sort. The URL carries the current view. |
 | 1 | Render independently sourced homepage blocks. | Hero, trending and deals each have a separate API request and loading/error state. Titles and products are database-backed. |
 | 1 | Search from every page, including partial names and typos. | Global search and keyboard suggestions use the catalog API. Search fixtures include accents, token order and adjacent transpositions. |
-| 1 | Compare competing sellers for a game. | Offers show price with fee, activation eligibility, stock and seller rating. The recommended offer is the least expensive eligible total. |
+| 1 | Compare competing sellers for a game. | Offers show total including the listed fee, activation eligibility, stock, and an explicit note when seller evidence is unavailable. The least expensive eligible total is first. |
 | 1 | Register and sign in, buy a key with simulated payment, and revisit orders. | The browser journey uses the real API. Go tests cover ownership checks, a final-key race, retries, stale pricing and rollback. |
 | 1 | Open the source, public demo and real agent transcript. | Repository and deployment URLs must be verified before sending the submission. The transcript is a separate attachment. |
 | 2 | Explain and recover from failures. | Documented API errors, focused regression tests, local startup instructions and an interview guide. |
@@ -41,7 +41,7 @@ No real payments, seller portal, or distributed services are required for the re
 | Sellers and offers | Each offer belongs to a game and seller. It has a region, base price and fixed per-key fee. |
 | Inventory keys | An offer owns several independent keys. Key codes are unique. A claimed key references its order. |
 | Users and sessions | An account owns sessions. Session tokens are random, hashed at rest and expire. |
-| Orders and items | Orders belong to one user. Each line references a unique key and snapshots the offer title, seller, price and fee. An ordered position makes a replay consistent with the first receipt. |
+| Orders and items | Orders belong to one user. Each line references a unique key and snapshots the offer title, seller, price, fee, Key Passport review state, product platform/region, and delivery time. An ordered position makes a replay consistent with the first receipt. Supplier name and batch reference are exposed only for verified provenance. |
 | Campaign and collections | Campaign copy and section metadata live in the database. Queries select live available prices for trending and deals. |
 
 ## Checkout contract and locks
@@ -50,9 +50,9 @@ Cart preview reads the server's current price, stock and compatibility. Checkout
 
 A commit locks the buyer row first to serialize idempotency checks for the same account. It then locks offer rows in a stable ID order to serialize overlapping carts without blocking purchases from unrelated offers. Under PostgreSQL's Read Committed isolation, the reads after a lock wait see inventory committed by the prior buyer. The checkout writes the order, claims each key, and writes each line in one transaction. A conditional key update and uniqueness constraints give the database a second line of defense. A decline, unavailable key or failed receipt write leaves no partial order.
 
-The browser shares a cart revision across tabs and creates a fresh revision when the offer IDs change. The buyer lock and unique buyer/cart index limit each revision to one order. A second approval from a different tab returns the original receipt. The idempotency key separately identifies one payment request and replays its exact response even after quote expiry. An interrupted attempt stays in the initiating tab through sign-in and only resumes for its original account.
+The browser shares a cart revision across tabs and creates a fresh revision when the offer IDs change. The buyer lock and unique buyer/cart index limit each revision to one order. A second approval from a different tab returns the original receipt, including the original Passport snapshot. The idempotency key separately identifies one payment request and replays its exact response even after quote expiry. An interrupted attempt stays in the initiating tab through sign-in and only resumes for its original account.
 
-An offer card from a region-specific search carries that region into the offer page. From the all-regions catalog, the card carries the selected cheapest offer's region. Buyers explicitly switch their basket before adding an offer for a different region. Recommendations always use compatible in-stock offers. A higher-rated option must have at least 1,000 recorded demo sales and cost at most €2 more than the lowest total.
+An offer card from a region-specific search carries that region into the offer page. From the all-regions catalog, the card carries the selected cheapest offer's region. Buyers explicitly switch their basket before adding an offer for a different region. Recommendations use compatible in-stock offers and sort by listed-fee total. Seller ratings and sales in the old seed data were fictional fixtures, so they are not returned by the offer API or used as trust evidence. Tax calculation and buyer account-country rules are not configured.
 
 ## Search and account boundaries
 

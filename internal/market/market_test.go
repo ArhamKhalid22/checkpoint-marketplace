@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -191,9 +192,16 @@ func TestLastKeyRaceAndRetry(t *testing.T) {
 		if len(receipt.Items) != 1 || receipt.Items[0].Key == "" {
 			t.Fatal("expected exactly one digital key")
 		}
+		passport := receipt.Items[0].Passport
+		if passport.SellerVerification != "unrecorded" || passport.SupplierProvenance != "unrecorded" ||
+			passport.ProductRegion != "GLOBAL" || passport.Platform != "Steam" || passport.DeliveryStatus != "delivered" || passport.DeliveredAt == nil ||
+			passport.SupplierName != nil || passport.InventoryBatch != nil {
+			t.Fatalf("passport invented or omitted facts: %+v", passport)
+		}
 		res := f.commit(subject.client, subject.token, subject.key, "approve")
 		res.want(t, 200, &replay)
-		if res.headers.Get("Idempotent-Replay") != "true" || replay.ID != receipt.ID || replay.Items[0].Key != receipt.Items[0].Key {
+		if res.headers.Get("Idempotent-Replay") != "true" || replay.ID != receipt.ID || replay.Items[0].Key != receipt.Items[0].Key ||
+			!reflect.DeepEqual(replay.Items[0].Passport, receipt.Items[0].Passport) {
 			t.Fatal("retry failed to replay the original order and key")
 		}
 		f.commit(subject.client, subject.token, subject.key, "decline").want(t, 409, nil)
@@ -208,6 +216,33 @@ func TestLastKeyRaceAndRetry(t *testing.T) {
 		t.Fatalf("wanted exactly one winner and one loser, got %d and %d", winners, losers)
 	}
 	t.Log("Two buyers, one key: 201 + 409. Same request replayed the same receipt and key.")
+}
+
+func TestKeyPassportReleasesReviewedSupplierAndBatch(t *testing.T) {
+	f := setup(t)
+	c := f.demo(t)
+	sellerVerifiedAt := time.Now().Unix()
+	provenanceReviewedAt := sellerVerifiedAt + 1
+	if _, err := f.server.db.Exec(`UPDATE sellers SET verification_status='verified',verified_at=$1 WHERE id='level-cache'`, sellerVerifiedAt); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.server.db.Exec(`
+		UPDATE inventory_keys SET supplier_name='Fixture Supplier',provenance_status='verified',
+			provenance_reviewed_at=$1,batch_reference='fixture-batch-01'
+		WHERE id=(SELECT id FROM inventory_keys WHERE offer_id='neon-divide-cache' AND order_id IS NULL ORDER BY id LIMIT 1)
+	`, provenanceReviewedAt); err != nil {
+		t.Fatal(err)
+	}
+	token := f.quote(t, c, "EU", "neon-divide-cache")
+	var receipt order
+	f.commit(c, token, "2ca34d9d-db10-429c-9a7a-f00e55d4174c", "approve").want(t, 201, &receipt)
+	passport := receipt.Items[0].Passport
+	if passport.SellerVerification != "verified" || passport.SellerVerifiedAt == nil || *passport.SellerVerifiedAt != sellerVerifiedAt ||
+		passport.SupplierProvenance != "verified" || passport.SupplierName == nil || *passport.SupplierName != "Fixture Supplier" ||
+		passport.ProvenanceReviewedAt == nil || *passport.ProvenanceReviewedAt != provenanceReviewedAt ||
+		passport.InventoryBatch == nil || *passport.InventoryBatch != "fixture-batch-01" {
+		t.Fatalf("reviewed passport data was not preserved: %+v", passport)
+	}
 }
 
 func TestCheckoutRechecksStockFeesAndRegion(t *testing.T) {
@@ -290,7 +325,7 @@ func TestPartialFulfillmentRollsBackEveryClaim(t *testing.T) {
 	f.commit(c, token, checkoutKey, "approve").want(t, 201, &receipt)
 	f.commit(c, token, checkoutKey, "approve").want(t, 200, &replay)
 	if len(receipt.Items) != 2 || len(replay.Items) != 2 || replay.ID != receipt.ID ||
-		replay.Items[0] != receipt.Items[0] || replay.Items[1] != receipt.Items[1] {
+		!reflect.DeepEqual(replay.Items, receipt.Items) {
 		t.Fatal("retry must restore the same receipt and line order")
 	}
 }
@@ -471,6 +506,11 @@ func TestRequestValidationAndReadiness(t *testing.T) {
 	f := setup(t)
 	c := buyer(t)
 	f.send(c, "GET", "/healthz", nil, "").want(t, 200, nil)
+	offerResponse := f.send(c, "GET", "/api/products/neon-divide", nil, "")
+	offerResponse.want(t, 200, nil)
+	if bytes.Contains(offerResponse.body, []byte(`"rating"`)) || bytes.Contains(offerResponse.body, []byte(`"sales"`)) {
+		t.Fatal("fictional seller performance metrics must not leave the API")
+	}
 	f.send(c, "GET", "/api/products?max=-1", nil, "").want(t, 400, nil)
 	f.send(c, "GET", "/api/products?region=INVALID", nil, "").want(t, 400, nil)
 	f.send(c, "POST", "/api/auth/demo", json.RawMessage("null"), "").want(t, 400, nil)

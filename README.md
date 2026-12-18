@@ -2,7 +2,7 @@
 
 Checkpoint is a digital game-key marketplace for the Eneba Intern Assignment 2027. It uses React, TypeScript, Go, and PostgreSQL. The games, prices, sellers and keys are fictional.
 
-> **Demo only.** Checkpoint does not process real payments, onboard real sellers, or provide real game keys. Checkout is simulated. Do not use it to sell to customers or enter payment details. See the [production readiness audit](docs/PRODUCTION_READINESS.md) for the gaps, release phases, and required owner setup.
+> **Demo only.** Checkpoint does not process real payments, onboard real sellers, or provide real game keys. Checkout is simulated. Do not use it to sell to customers or enter payment details. See the [production readiness audit](docs/PRODUCTION_READINESS.md) and [differentiation audit](docs/DIFFERENTIATION_AUDIT.md) for the gaps, phases, and required owner setup.
 
 **Start with Neon Divide.** The cheapest list price is €15.99, but that seller’s fee takes its total to €20.19. The lowest total that activates in Europe is €17.33. Add it to the cart and use an individual demo account to see a declined payment, retry and key delivery.
 
@@ -26,9 +26,9 @@ With Go running, `npm --prefix web run dev` enables frontend hot reload. [.env.e
 
 ## Two-minute review
 
-1. Search for `neon dvie` from the header and open the match. Compare the €17.33 lowest eligible total with the €18.99 higher-rated seller. The screen shows the €1.66 premium and the demo rating evidence. Expand **Show other offers** to inspect incompatible offers.
-2. Add the lowest all-in offer to the cart. Continue to checkout and choose **Continue with a demo account**.
-3. Run **Decline payment**, then switch to **Approve payment**. Open order history to retrieve the same key.
+1. Search for `neon dvie` from the header and open the match. Compare seller totals with listed fees included. Expand **Show other offers** to inspect incompatible offers. Seller verification and performance history are not recorded in this demo.
+2. Add the lowest eligible offer to the cart. Continue to checkout and choose **Continue with a demo account**.
+3. Run **Decline payment**, then switch to **Approve payment**. Open order history to retrieve the same key and inspect its Key Passport. The seeded demo has no seller verification or supplier provenance records.
 4. Reproduce the final-key race with `go test -race -v ./internal/market -run TestLastKeyRaceAndRetry` after setting `CHECKPOINT_TEST_DATABASE_URL`. Two independent buyers receive valid quotes for one key. One gets a receipt, the other gets a cart conflict. A replay returns the original receipt.
 
 ## Verify

@@ -41,8 +41,6 @@ export interface Offer {
   platform: Platform
   image: string
   seller: string
-  rating: number
-  sales: number
   region: OfferRegion
   baseCents: number
   feeCents: number
@@ -79,6 +77,20 @@ export interface OrderItem {
   baseCents: number
   feeCents: number
   key: string
+  passport: KeyPassport
+}
+export type PassportReviewStatus = 'unrecorded' | 'pending' | 'verified' | 'rejected'
+export interface KeyPassport {
+  sellerVerification: PassportReviewStatus
+  sellerVerifiedAt?: number
+  supplierProvenance: PassportReviewStatus
+  supplierName?: string
+  provenanceReviewedAt?: number
+  productRegion: OfferRegion
+  platform: Platform
+  inventoryBatch?: string
+  deliveryStatus: 'not_delivered' | 'delivered'
+  deliveredAt?: number
 }
 export interface Order { id: string; createdAt: number; region: Region; totalCents: number; items: OrderItem[] }
 
@@ -136,14 +148,10 @@ export function compatible(offer: Pick<Offer, 'region'>, region: Region) {
 
 export function offerOptions(offers: Offer[], region: Region) {
   const byPrice = (a: Offer, b: Offer) =>
-    a.totalCents - b.totalCents || b.rating - a.rating || b.sales - a.sales || a.id.localeCompare(b.id)
+    a.totalCents - b.totalCents || a.id.localeCompare(b.id)
   const eligible = offers.filter(offer => offer.stock > 0 && compatible(offer, region)).sort(byPrice)
   const lowest = eligible[0]
-  // Show a higher rating only when the premium is small and the seller has a sales history.
-  const higherRated = lowest && eligible
-    .filter(offer => offer.rating > lowest.rating && offer.sales >= 1000 && offer.totalCents - lowest.totalCents <= 200)
-    .sort((a, b) => b.rating - a.rating || byPrice(a, b))[0]
-  return { eligible, lowest, higherRated }
+  return { eligible, lowest }
 }
 
 const formatter = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' })

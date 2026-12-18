@@ -81,7 +81,7 @@ function SiteSearch() {
           <Link to={`/game/${item.slug}`} tabIndex={-1} onMouseMove={() => setActive(index)}
             onMouseDown={event => event.preventDefault()} onClick={() => setOpen(false)}>
             <img src={item.image} alt="" /><span>{item.title}<small>{item.platform}</small></span>
-            {item.priceCents !== null && <strong>{money(item.priceCents)}</strong>}
+            {item.priceCents !== null && <strong>{money(item.priceCents)}<small>listed fees included</small></strong>}
           </Link>
         </li>)}
       </ul>
@@ -140,7 +140,7 @@ function Footer() {
     <div className="wrap footer-inner">
       <div><Wordmark /><p>Digital game keys. A marketplace demo for the Eneba engineering assignment.</p></div>
       <nav aria-label="Footer"><Link to="/store">Store</Link><Link to="/store?deals=1&sort=discount">Deals</Link><Link to="/orders">Orders</Link></nav>
-      <span>All prices in EUR · Simulated payments</span>
+      <span>EUR · listed fees included · tax not configured · simulated payments</span>
     </div>
   </footer>
 }
@@ -175,6 +175,7 @@ export function ProductCard({ item, region, showRegion }: { item: Product; regio
       <div className="card-price">
         {item.priceCents === null ? <span className="muted">Unavailable</span> : <>
           <span className="price-prefix">From</span><strong>{money(item.priceCents)}</strong>
+          <small className="price-scope">listed fees included</small>
           {item.discount > 0 && <del>{money(item.retailCents)}</del>}
         </>}
         <ArrowRight size={17} className="card-arrow" aria-hidden />

@@ -1,6 +1,6 @@
 # Verification report
 
-Local verification on December 18, 2026 used PostgreSQL 18.7, the production Vite build, and desktop Chromium plus Playwright's Pixel 7 profile. Browser tests ran against the real Go API and a disposable PostgreSQL schema.
+Local verification on December 19, 2026 used PostgreSQL 18.7, the production Vite build, and desktop Chromium plus Playwright's Pixel 7 profile. Browser tests ran against the real Go API and a disposable PostgreSQL schema.
 
 ## Evidence
 
@@ -10,11 +10,14 @@ Local verification on December 18, 2026 used PostgreSQL 18.7, the production Vit
 | Concurrent retry and reversed cart line order | One account submitted the same attempt twice while another account submitted the same offers in reverse order. There were two completed orders, four distinct keys, and one replay of the first receipt. |
 | Same cart in two tabs | The two browser requests reached the API together with separate quotes. They returned HTTP 201 and 200 with one receipt and key. API coverage also checked that a new cart can buy again and another account cannot replay the first receipt. |
 | Dropped response and reauthentication | The test committed the final available key, dropped the response, revoked the browser session, and signed back in. The original attempt returned the same receipt and key despite zero stock, and order history showed one order. |
-| Region continuity and offer guidance | The UK catalog and the all-regions catalog both carried the €16.99 price to UK offers. The explicit switch preserved that total through checkout. The Europe comparison showed Pixel Vault's €1.66 premium and the demo rating evidence. |
+| Region continuity and offer guidance | The UK catalog and the all-regions catalog both carried the €16.99 price to UK offers. The explicit switch preserved that total through checkout. Offer ranking uses the listed-fee total. Seller verification and performance are displayed as unavailable because the stored values are demo fixtures. |
 | Lock isolation | A checkout completed for one offer while a separate database transaction held the lock for another offer. |
 | Transaction rollback | A test trigger rejected the second receipt line. The database had zero claimed keys and zero orders after rollback. The same attempt succeeded once the trigger was removed. |
 | Checkout validation | The API rejected stale base/fee splits, expired quotes, region mismatches, unavailable stock and the reuse of a completed quote for a new attempt. A committed replay still returned its receipt after the quote expired. |
 | Account boundaries | The browser registered, signed out and signed back in. API tests verified cookie flags, rejection of guest or other-account receipt reads, and rollback of registration when session persistence failed. |
+| Shared login throttling | PostgreSQL integration tests raced 24 requests against one account bucket and allowed exactly 12. Identifiers are stored as SHA-256 digests. Render IP selection ignores spoofable `X-Forwarded-For` and uses a valid `CF-Connecting-IP` value. |
+| Honest offer evidence | Product API tests assert fictional rating and sales fields are not returned. Browser tests verify unavailable seller verification/provenance/performance and tax details are disclosed. |
+| Key Passport | Migration and checkout tests verify seller/provenance/batch details remain unrecorded without evidence, platform/region are accurate, delivery is timestamped, and idempotent replay returns the same Passport. The browser test opens the Passport on a synthetic receipt. |
 | Request validation | Invalid catalog filters, a non-object JSON body, duplicated offer IDs, unexpected price fields and a mismatched write origin were rejected. A closed database connection returned failed readiness. |
 | Desktop browser | Global typo autocomplete, seller comparison, cart, decline, approve, return to order history, registration and sign-in passed. |
 | Mobile browser | Catalog controls, sort, a compatible offer, region changes, removal of an incompatible item, and horizontal overflow checks passed. |
@@ -22,7 +25,7 @@ Local verification on December 18, 2026 used PostgreSQL 18.7, the production Vit
 | Dependency checks | npm audit and govulncheck reported zero vulnerabilities after the Vitest and Go crypto upgrades. |
 | Packaging | The Go Linux executable cross-compiled. The production web build and the OpenAPI contract validated locally. A public deployment and a Docker-image runtime smoke test still need their respective environments. |
 
-The Go suite covers 14 tests, including 13 against PostgreSQL. Playwright covers seven desktop and mobile journeys. The three original concurrency tests also passed five consecutive runs in the previous verification. Commands and prerequisites are in the [README](../README.md).
+The Go suite covers 17 tests, including 15 against PostgreSQL. Playwright covers seven desktop and mobile journeys. The four Vitest tests cover client data behavior. The three original checkout concurrency tests also passed five consecutive runs in the previous verification. Commands and prerequisites are in the [README](../README.md).
 
 ## Findings and follow-up
 
@@ -33,7 +36,7 @@ The Go suite covers 14 tests, including 13 against PostgreSQL. Playwright covers
 | High, fixed | A registration could persist its account before session creation completed. | Both writes now share a transaction. The database fault test reproduced a session write failure and verified that it leaves zero accounts. |
 | Medium, fixed | A JSON null body could pass the empty-object endpoint decoder. | Mutation endpoints now require a JSON object; invalid-shape tests cover the change. |
 | Medium, release limit | Render Free PostgreSQL expires. | The deployment guide explains the 30-day window and a separate PostgreSQL option for longer review. |
-| Medium, deferred | The demo rate limit is process-local, and demo emails have no verification or reset flow. | Suitable for a small review deployment. Shared limit state, recovery and stronger abuse controls would precede a broader release. |
+| Medium, in progress | Email verification, recovery, and broader abuse controls are absent. Authentication throttling now uses PostgreSQL buckets keyed by one-way digests, with concurrency tests. | The change is in local commits and has not yet been pushed or deployed. |
 | Medium, deferred | Synthetic keys are stored in the database, and the payment path is an inline simulation. | A real marketplace would require protected key storage, asynchronous provider integration and reconciliation. |
 | Low, deferred | Nine games do not establish search quality or latency at scale. Accessibility review covered key controls on desktop and a mobile viewport. | Add representative search judgments, production telemetry and an accessibility audit before expanding the scope. |
 
@@ -48,7 +51,7 @@ Scores reflect this local review, not Eneba's grading.
 | Store | 9/10 | Complete small catalog, platform/region/price filtering, five sort orders and shareable URLs. Pagination is outside the demo scope. |
 | Homepage | 9/10 | Three independently loaded backend blocks. Campaign metadata, collections, and products are database-backed. |
 | Global search | 9/10 | Keyboard autocomplete, global results, normalized partial and typo matching, PostgreSQL trigrams and fixtures. |
-| Product page | 9/10 | Seller rating, stock, price and fee breakdown, region compatibility and explanation of the least expensive eligible total. |
+| Product page | 8/10 | Stock, listed-fee total, price breakdown, region compatibility, and explicit unavailable seller evidence. Seller performance metrics are intentionally not presented as real. |
 | Checkout | 10/10 | Simulated approve and decline, signed quotes, atomic fulfillment, recovery, ownership checks and repeatable concurrency tests. |
 | Authentication | 8/10 | Account creation, login, logout, session cookies, protected checkout and orders. Account recovery is outside the demo scope. |
 | Eneba-inspired styling | 8/10 | Original art and branding, responsive marketplace patterns, visible focus and real mobile interaction tests. A full accessibility audit was not performed. |

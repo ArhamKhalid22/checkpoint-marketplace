@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowRight, Check, ChevronRight, CircleCheck, Copy, CreditCard, FlaskConical, Globe2, KeyRound, LockKeyhole, ShoppingBag, Trash2 } from 'lucide-react'
+import { ArrowRight, Check, ChevronRight, CircleAlert, CircleCheck, Copy, CreditCard, FlaskConical, Globe2, KeyRound, LockKeyhole, ShieldCheck, ShoppingBag, Trash2 } from 'lucide-react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { BackLink, Breadcrumb, Empty, Loading, PageHead, PlatformIcon, Problem } from './components'
 import { ApiError, checkoutID, date, describe, money, post, regionNames, useResource, type Cart, type Order, type Platform, type Quote, type Region, type User } from './data'
@@ -23,6 +23,7 @@ function OrderTotal({ cart, children }: { cart: Cart; children?: ReactNode }) {
     <dl><div><dt>Items</dt><dd>{money(cart.baseCents)}</dd></div>
       <div><dt>Service fees</dt><dd>{money(cart.feeCents)}</dd></div>
       <div className="summary-total"><dt>Total</dt><dd>{money(cart.totalCents)}</dd></div></dl>
+    <p className="price-scope-note">Total includes listed fees. Tax calculation is not configured for this demo.</p>
     {children}
   </aside>
 }
@@ -295,6 +296,30 @@ const activationGuides: Record<Platform, string> = {
   PlayStation: 'https://www.playstation.com/en-us/support/store/redeem-ps-store-voucher-code/',
 }
 
+function passportStatus(status: string) {
+  if (status === 'verified') return 'Verified'
+  if (status === 'pending') return 'Pending review'
+  if (status === 'rejected') return 'Review rejected'
+  return 'Not recorded'
+}
+
+function KeyPassport({ item }: { item: Order['items'][number] }) {
+  const passport = item.passport
+  return <details className="panel key-passport">
+    <summary><ShieldCheck size={17} /> Key Passport <span>Source and fulfillment record</span></summary>
+    <dl>
+      <div><dt>Seller verification</dt><dd>{passportStatus(passport.sellerVerification)}{passport.sellerVerifiedAt ? ` · ${date(passport.sellerVerifiedAt)}` : ''}</dd></div>
+      <div><dt>Supplier provenance</dt><dd>{passportStatus(passport.supplierProvenance)}{passport.provenanceReviewedAt ? ` · ${date(passport.provenanceReviewedAt)}` : ''}</dd></div>
+      {passport.supplierName && <div><dt>Supplier</dt><dd>{passport.supplierName}</dd></div>}
+      <div><dt>Platform</dt><dd>{passport.platform}</dd></div>
+      <div><dt>Activation region</dt><dd>{regionNames[passport.productRegion]}</dd></div>
+      <div><dt>Inventory batch</dt><dd>{passport.inventoryBatch ?? 'Not recorded'}</dd></div>
+      <div><dt>Delivery</dt><dd>{passport.deliveryStatus === 'delivered' && passport.deliveredAt ? `Delivered · ${date(passport.deliveredAt)}` : 'Not delivered'}</dd></div>
+    </dl>
+    <p><CircleAlert size={14} /> Missing records mean the information has not been submitted or recorded. This passport does not certify an unrecorded field.</p>
+  </details>
+}
+
 function Receipt() {
   const { id } = useParams()
   const location = useLocation()
@@ -318,6 +343,7 @@ function Receipt() {
             <div className="key-body">
               <h2>{item.title}</h2><p>{item.platform} · {regionNames[item.region]} · {item.seller}</p>
               <div className="key-value"><code>{item.key}</code><button className="button secondary small" onClick={() => void copy(item.key)}><Copy size={16} /> Copy</button></div>
+              <KeyPassport item={item} />
             </div>
             <span className="delivered"><CircleCheck size={16} /> Delivered</span>
           </article>)}

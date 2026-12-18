@@ -37,8 +37,6 @@ type offer struct {
 	Platform    string `json:"platform"`
 	Image       string `json:"image"`
 	Seller      string `json:"seller"`
-	Rating      int    `json:"rating"`
-	Sales       int    `json:"sales"`
 	Region      string `json:"region"`
 	Base        int    `json:"baseCents"`
 	Fee         int    `json:"feeCents"`
@@ -58,14 +56,14 @@ type queryer interface {
 
 const productFields = "p.slug,p.title,p.platform,p.genre,p.edition,p.description,p.image,p.retail_cents,p.popularity"
 const offerFields = `
-	SELECT o.id,p.slug,p.title,p.platform,p.image,s.name,s.rating,s.sales,o.region,
+	SELECT o.id,p.slug,p.title,p.platform,p.image,s.name,o.region,
 	o.base_cents,o.fee_cents,o.base_cents+o.fee_cents,
 	(SELECT COUNT(*) FROM inventory_keys k WHERE k.offer_id=o.id AND k.order_id IS NULL)
 	FROM offers o JOIN products p ON p.slug=o.product_slug JOIN sellers s ON s.id=o.seller_id
 `
 
 func listOffers(ctx context.Context, db queryer, clause string, args ...any) ([]offer, error) {
-	rows, err := db.QueryContext(ctx, offerFields+clause+" ORDER BY o.base_cents+o.fee_cents,s.rating DESC,o.id", args...)
+	rows, err := db.QueryContext(ctx, offerFields+clause+" ORDER BY o.base_cents+o.fee_cents,o.id", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +71,7 @@ func listOffers(ctx context.Context, db queryer, clause string, args ...any) ([]
 	result := make([]offer, 0)
 	for rows.Next() {
 		var o offer
-		if err := rows.Scan(&o.ID, &o.ProductSlug, &o.Title, &o.Platform, &o.Image, &o.Seller, &o.Rating, &o.Sales,
+		if err := rows.Scan(&o.ID, &o.ProductSlug, &o.Title, &o.Platform, &o.Image, &o.Seller,
 			&o.Region, &o.Base, &o.Fee, &o.Total, &o.Stock); err != nil {
 			return nil, err
 		}

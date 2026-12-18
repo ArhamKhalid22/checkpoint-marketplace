@@ -17,7 +17,9 @@ The browser and API share an origin. Send JSON objects on POST requests. Authent
 | `POST /api/auth/demo`, `POST /api/auth/logout` | Accept an empty object. Create an independent demo session or revoke the current session. |
 | `POST /api/checkout/quote` | Accepts a cart request from a signed-in buyer and an optional `cartId` UUID shared by tabs for the same cart revision. Returns a signed quote token, expiry and verified cart. |
 | `POST /api/checkout/commit` | Accepts `{ "token": "...", "payment": "approve" }` or `"decline"` and requires an `Idempotency-Key` header. |
-| `GET /api/orders`, `GET /api/orders/{id}` | Private receipts. Returns 404 for an order that the current account does not own. |
+| `GET /api/orders`, `GET /api/orders/{id}` | Private receipts with a Key Passport snapshot for each delivered key. Returns 404 for an order that the current account does not own. |
+
+Each passport reports seller verification and provenance review states, product platform and activation region, a verified batch reference when one exists, and the delivery timestamp. Missing seller/provenance/batch details remain unrecorded. Supplier names and batch references are returned only after provenance is verified. Current demo rows have no seller verification or provenance records.
 
 A successful first commit returns `201`. The same account can replay that receipt with the original key and body, or by approving an independently signed quote for the same cart revision. Both return `200` and `Idempotent-Replay: true`. Keep the original key after a connection interruption or sign-in. A confirmed decline permits another attempt. Adding or removing an offer starts a new cart revision.
 

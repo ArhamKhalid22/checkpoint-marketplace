@@ -216,16 +216,44 @@ func checkoutID(raw string) (string, bool) {
 }
 
 type orderItem struct {
-	OfferID     string `json:"offerId"`
-	ProductSlug string `json:"productSlug"`
-	Title       string `json:"title"`
-	Seller      string `json:"seller"`
-	Platform    string `json:"platform"`
-	Region      string `json:"region"`
-	Image       string `json:"image"`
-	Base        int    `json:"baseCents"`
-	Fee         int    `json:"feeCents"`
-	Key         string `json:"key"`
+	OfferID     string      `json:"offerId"`
+	ProductSlug string      `json:"productSlug"`
+	Title       string      `json:"title"`
+	Seller      string      `json:"seller"`
+	Platform    string      `json:"platform"`
+	Region      string      `json:"region"`
+	Image       string      `json:"image"`
+	Base        int         `json:"baseCents"`
+	Fee         int         `json:"feeCents"`
+	Key         string      `json:"key"`
+	Passport    keyPassport `json:"passport"`
+}
+
+type keyPassport struct {
+	SellerVerification   string  `json:"sellerVerification"`
+	SellerVerifiedAt     *int64  `json:"sellerVerifiedAt,omitempty"`
+	SupplierProvenance   string  `json:"supplierProvenance"`
+	SupplierName         *string `json:"supplierName,omitempty"`
+	ProvenanceReviewedAt *int64  `json:"provenanceReviewedAt,omitempty"`
+	ProductRegion        string  `json:"productRegion"`
+	Platform             string  `json:"platform"`
+	InventoryBatch       *string `json:"inventoryBatch,omitempty"`
+	DeliveryStatus       string  `json:"deliveryStatus"`
+	DeliveredAt          *int64  `json:"deliveredAt,omitempty"`
+}
+
+func nullInt64(value sql.NullInt64) *int64 {
+	if !value.Valid {
+		return nil
+	}
+	return &value.Int64
+}
+
+func nullString(value sql.NullString) *string {
+	if !value.Valid {
+		return nil
+	}
+	return &value.String
 }
 
 type order struct {
@@ -345,23 +373,43 @@ func (s *Server) checkout(w http.ResponseWriter, r *http.Request) error {
 		o := line.Offer
 		var keyID int64
 		var code string
+		var verifiedAt, provenanceReviewedAt, deliveredAt sql.NullInt64
+		var supplierName, batchReference sql.NullString
+		var sellerVerification, provenance string
 		err = tx.QueryRowContext(ctx, `
-			UPDATE inventory_keys SET order_id=$1 WHERE id=(
-				SELECT id FROM inventory_keys WHERE offer_id=$2 AND order_id IS NULL ORDER BY id LIMIT 1
-			) AND order_id IS NULL RETURNING id,code
-		`, id, o.ID).Scan(&keyID, &code)
+			WITH claimed AS (
+				UPDATE inventory_keys SET order_id=$1, delivered_at=$3 WHERE id=(
+					SELECT id FROM inventory_keys WHERE offer_id=$2 AND order_id IS NULL ORDER BY id LIMIT 1
+				) AND order_id IS NULL
+				RETURNING id,offer_id,code,provenance_status,provenance_reviewed_at,batch_reference,delivered_at,supplier_name
+			)
+			SELECT claimed.id,claimed.code,s.verification_status,s.verified_at,claimed.provenance_status,
+				claimed.provenance_reviewed_at,
+				CASE WHEN claimed.provenance_status='verified' THEN claimed.supplier_name ELSE NULL END,
+				CASE WHEN claimed.provenance_status='verified' THEN claimed.batch_reference ELSE NULL END,
+				claimed.delivered_at
+			FROM claimed JOIN offers o ON o.id=claimed.offer_id JOIN sellers s ON s.id=o.seller_id
+		`, id, o.ID, when).Scan(&keyID, &code, &sellerVerification, &verifiedAt, &provenance,
+			&provenanceReviewedAt, &supplierName, &batchReference, &deliveredAt)
 		if errors.Is(err, sql.ErrNoRows) {
 			return cartChanged()
 		}
 		if err != nil {
 			return err
 		}
+		passport := keyPassport{SellerVerification: sellerVerification, SellerVerifiedAt: nullInt64(verifiedAt),
+			SupplierProvenance: provenance, SupplierName: nullString(supplierName), ProvenanceReviewedAt: nullInt64(provenanceReviewedAt),
+			ProductRegion: o.Region, Platform: o.Platform, InventoryBatch: nullString(batchReference),
+			DeliveryStatus: "delivered", DeliveredAt: nullInt64(deliveredAt)}
 		item := orderItem{OfferID: o.ID, ProductSlug: o.ProductSlug, Title: o.Title, Seller: o.Seller, Platform: o.Platform,
-			Region: o.Region, Image: o.Image, Base: o.Base, Fee: o.Fee, Key: code}
+			Region: o.Region, Image: o.Image, Base: o.Base, Fee: o.Fee, Key: code, Passport: passport}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO order_items (order_id,offer_id,key_id,product_slug,title,seller,platform,region,image,base_cents,fee_cents,position)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-		`, id, o.ID, keyID, item.ProductSlug, item.Title, item.Seller, item.Platform, item.Region, item.Image, item.Base, item.Fee, position); err != nil {
+			INSERT INTO order_items (order_id,offer_id,key_id,product_slug,title,seller,platform,region,image,base_cents,fee_cents,position,
+				seller_verification_status,seller_verified_at,supplier_name,provenance_status,provenance_reviewed_at,batch_reference,delivered_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+		`, id, o.ID, keyID, item.ProductSlug, item.Title, item.Seller, item.Platform, item.Region, item.Image, item.Base, item.Fee, position,
+			passport.SellerVerification, passport.SellerVerifiedAt, passport.SupplierName, passport.SupplierProvenance,
+			passport.ProvenanceReviewedAt, passport.InventoryBatch, passport.DeliveredAt); err != nil {
 			return err
 		}
 		result.Items = append(result.Items, item)
@@ -391,8 +439,11 @@ func replayOrder(w http.ResponseWriter, ctx context.Context, tx *sql.Tx, userID,
 
 func fetchOrders(ctx context.Context, db queryer, userID, id string) ([]order, error) {
 	rows, err := db.QueryContext(ctx, `
-		SELECT o.id,o.created_at,o.region,o.total_cents,
-			i.offer_id,i.product_slug,i.title,i.seller,i.platform,i.region,i.image,i.base_cents,i.fee_cents,k.code
+			SELECT o.id,o.created_at,o.region,o.total_cents,
+				i.offer_id,i.product_slug,i.title,i.seller,i.platform,i.region,i.image,i.base_cents,i.fee_cents,k.code,
+				i.seller_verification_status,i.seller_verified_at,i.provenance_status,i.provenance_reviewed_at,
+				CASE WHEN i.provenance_status='verified' THEN i.supplier_name ELSE NULL END,
+				CASE WHEN i.provenance_status='verified' THEN i.batch_reference ELSE NULL END,i.delivered_at
 		FROM orders o JOIN order_items i ON i.order_id=o.id
 		JOIN inventory_keys k ON k.id=i.key_id AND k.order_id=o.id
 		WHERE o.user_id=$1 AND ($2='' OR o.id=$2)
@@ -406,9 +457,22 @@ func fetchOrders(ctx context.Context, db queryer, userID, id string) ([]order, e
 	for rows.Next() {
 		var o order
 		var i orderItem
+		var sellerVerifiedAt, provenanceReviewedAt, deliveredAt sql.NullInt64
+		var supplierName, batchReference sql.NullString
 		if err := rows.Scan(&o.ID, &o.CreatedAt, &o.Region, &o.Total, &i.OfferID, &i.ProductSlug, &i.Title, &i.Seller,
-			&i.Platform, &i.Region, &i.Image, &i.Base, &i.Fee, &i.Key); err != nil {
+			&i.Platform, &i.Region, &i.Image, &i.Base, &i.Fee, &i.Key, &i.Passport.SellerVerification, &sellerVerifiedAt,
+			&i.Passport.SupplierProvenance, &provenanceReviewedAt, &supplierName, &batchReference, &deliveredAt); err != nil {
 			return nil, err
+		}
+		i.Passport.SellerVerifiedAt = nullInt64(sellerVerifiedAt)
+		i.Passport.SupplierName = nullString(supplierName)
+		i.Passport.ProvenanceReviewedAt = nullInt64(provenanceReviewedAt)
+		i.Passport.ProductRegion, i.Passport.Platform = i.Region, i.Platform
+		i.Passport.InventoryBatch = nullString(batchReference)
+		i.Passport.DeliveryStatus = "not_delivered"
+		if deliveredAt.Valid {
+			i.Passport.DeliveryStatus = "delivered"
+			i.Passport.DeliveredAt = nullInt64(deliveredAt)
 		}
 		last := len(result) - 1
 		if last >= 0 && result[last].ID == o.ID {

@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { api, ApiError, catalogLink, compatible, money, offerOptions, post, type Offer } from '../src/data'
 
-function offer(id: string, totalCents: number, rating: number, overrides: Partial<Offer> = {}): Offer {
+function offer(id: string, totalCents: number, overrides: Partial<Offer> = {}): Offer {
   return {
-    id, totalCents, rating, sales: 1800, stock: 5, region: 'EU',
+    id, totalCents, stock: 5, region: 'EU',
     baseCents: totalCents - 125, feeCents: 125, seller: id,
     title: 'Neon Divide', image: '/art/neon-divide.webp', productSlug: 'neon-divide', platform: 'Steam',
     ...overrides,
@@ -22,24 +22,20 @@ describe('marketplace UI contract', () => {
     expect(compatible({ region: 'UK' }, 'UK')).toBe(true)
   })
 
-  it('compares in-stock compatible totals and explains a bounded higher-rated choice', () => {
+  it('ranks available compatible offers by total price without invented seller trust signals', () => {
     const offers = [
-      offer('sold-out', 1200, 100, { stock: 0 }),
-      offer('wrong-region', 1500, 100, { region: 'UK' }),
-      offer('few-sales', 1850, 100, { sales: 999 }),
-      offer('over-budget', 1934, 100),
-      offer('same-rating', 1750, 98),
-      offer('price-first', 1733, 98),
-      offer('higher-rating', 1899, 99, { region: 'GLOBAL' }),
-      offer('higher-price', 1900, 99),
+      offer('sold-out', 1200, { stock: 0 }),
+      offer('wrong-region', 1500, { region: 'UK' }),
+      offer('over-budget', 1934),
+      offer('price-first', 1733),
+      offer('same-price-z', 1733),
     ]
     const result = offerOptions(offers, 'EU')
     expect(result.eligible.map(item => item.id)).not.toContain('wrong-region')
     expect(result.eligible.map(item => item.id)).not.toContain('sold-out')
     expect(result.lowest?.id).toBe('price-first')
-    expect(result.higherRated?.id).toBe('higher-rating')
+    expect(result.eligible.map(item => item.id)).toEqual(['price-first', 'same-price-z', 'over-budget'])
     expect(offerOptions([offers[0], offers[1]], 'NA').lowest).toBeUndefined()
-    expect(offerOptions([offers[3], offers[5]], 'EU').higherRated).toBeUndefined()
   })
 
   it('preserves structured API errors and distinguishes an empty successful response', async () => {

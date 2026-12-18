@@ -361,14 +361,14 @@ components:
         retailCents: { type: integer }
         priceCents:
           type: [integer, "null"]
-          description: Lowest current all-in price on a catalog card. The product-detail response supplies prices on its offers.
+          description: Lowest current offer total, including the listed seller fee, on a catalog card. Tax is not configured. Product-detail responses include the offer price breakdown.
         priceRegion:
           $ref: "#/components/schemas/OfferRegion"
           description: Activation region of the offer behind the lowest catalog price, when priced.
         discount: { type: integer, minimum: 0, maximum: 100 }
     Offer:
       type: object
-      required: [id, productSlug, title, platform, image, seller, rating, sales, region, baseCents, feeCents, totalCents, stock]
+      required: [id, productSlug, title, platform, image, seller, region, baseCents, feeCents, totalCents, stock]
       properties:
         id: { type: string }
         productSlug: { type: string }
@@ -376,8 +376,6 @@ components:
         platform: { $ref: "#/components/schemas/Platform" }
         image: { type: string }
         seller: { type: string }
-        rating: { type: integer, minimum: 0, maximum: 100 }
-        sales: { type: integer, minimum: 0 }
         region: { $ref: "#/components/schemas/OfferRegion" }
         baseCents: { type: integer }
         feeCents: { type: integer }
@@ -441,7 +439,7 @@ components:
           items: { $ref: "#/components/schemas/OrderItem" }
     OrderItem:
       type: object
-      required: [offerId, productSlug, title, seller, platform, region, image, baseCents, feeCents, key]
+      required: [offerId, productSlug, title, seller, platform, region, image, baseCents, feeCents, key, passport]
       properties:
         offerId: { type: string }
         productSlug: { type: string }
@@ -453,3 +451,18 @@ components:
         baseCents: { type: integer }
         feeCents: { type: integer }
         key: { type: string, description: Synthetic game key visible to its purchaser }
+        passport: { $ref: "#/components/schemas/KeyPassport" }
+    KeyPassport:
+      type: object
+      required: [sellerVerification, supplierProvenance, productRegion, platform, deliveryStatus]
+      properties:
+        sellerVerification: { type: string, enum: [unrecorded, pending, verified, rejected] }
+        sellerVerifiedAt: { type: integer, nullable: true, description: UNIX time in seconds }
+        supplierProvenance: { type: string, enum: [unrecorded, pending, verified, rejected] }
+        supplierName: { type: string, nullable: true, description: Returned only after provenance is verified }
+        provenanceReviewedAt: { type: integer, nullable: true, description: UNIX time in seconds }
+        productRegion: { $ref: "#/components/schemas/OfferRegion" }
+        platform: { $ref: "#/components/schemas/Platform" }
+        inventoryBatch: { type: string, nullable: true, description: Returned only after provenance is verified }
+        deliveryStatus: { type: string, enum: [not_delivered, delivered] }
+        deliveredAt: { type: integer, nullable: true, description: UNIX time in seconds }

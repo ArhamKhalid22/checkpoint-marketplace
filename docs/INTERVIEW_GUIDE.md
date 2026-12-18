@@ -29,7 +29,7 @@ Open the app and narrate the Neon Divide checkout first. Search for `neon dvie`,
 ## Pricing, transactions and failure
 
 19. **Why use integer cents?** Integer addition is exact for amounts like €16.74 and €0.59. Go adds 1674 and 59, and React formats the result as €17.33.
-20. **How is the recommended offer selected?** The backend orders offers by base plus fee, then rating and ID. The product page picks the first in-stock offer compatible with the selected region.
+20. **How is the recommended offer selected?** The backend orders offers by total including the listed fee and then offer ID. The product page picks the first in-stock offer compatible with the selected activation region. Seller performance signals are withheld because the repository only had fictional seed values. Tax and country-account rules are not configured.
 21. **What is the price example a reviewer should try?** In Europe, the €15.99 listing has a €4.20 fee, so it totals €20.19. The €16.74 listing has a €0.59 fee and totals €17.33.
 22. **What does a quote contain?** It binds the account, region, nonce, expiry, cart revision and the offer IDs, base prices and fees. Go signs the payload so changes invalidate the signature.
 23. **Why does the quote last five minutes?** It gives the buyer time to review and prevents a stale confirmation from being actionable indefinitely. Stock is checked again when the buyer pays.

@@ -40,7 +40,7 @@ export function Home() {
   return <div className="wrap home-content">
     <Hero />
     <div className="assurance" aria-label="Marketplace features">
-      <div><span className="assurance-icon"><CircleCheck size={22} /></span><span><strong>All-in pricing</strong><small>See fees before checkout</small></span></div>
+      <div><span className="assurance-icon"><CircleCheck size={22} /></span><span><strong>Fee-transparent pricing</strong><small>Listed fees shown before checkout</small></span></div>
       <div><span className="assurance-icon"><Globe2 size={22} /></span><span><strong>Region-aware offers</strong><small>Find keys that activate where you play</small></span></div>
       <div><span className="assurance-icon"><KeyRound size={22} /></span><span><strong>Instant digital delivery</strong><small>Demo key delivered after payment</small></span></div>
     </div>
