@@ -4,9 +4,9 @@ This audit is based on the code currently in the repository. The public deployme
 
 | Requested feature | Repository evidence | Status and safe next step |
 | --- | --- | --- |
-| All-inclusive pricing | Prices are integer cents and the API calculates base price plus listed seller fee. Discovery, product, cart, and checkout now identify listed-fee totals. No tax rules are configured. | Partial. The current UI discloses listed fees and says tax is not configured. Do not claim tax-inclusive pricing until the owner supplies jurisdictions and reviewed tax rules. |
+| All-inclusive pricing | Prices are integer cents and the API calculates base price plus listed seller fee. Discovery, product, cart, and checkout now identify listed-fee totals. No tax rules are configured. | Partial. The current UI discloses listed fees and says tax is not configured. Do not claim tax-inclusive pricing until the owner supplies business location, seller model, and reviewed tax rules. Initial buyer-market scope is EU/EEA and UK. See [trust evidence and launch-source policy](TRUST_EVIDENCE_POLICY.md). |
 | Key Passport | Orders now carry a per-key snapshot of seller/provenance status, platform, activation region, batch reference, and delivery time. Supplier and batch values are exposed only for verified provenance. | Partial. Storage and buyer display exist, but seller verification/provenance intake, evidence review tools, and batch data are not yet available. Missing fields are shown as “Not recorded.” |
-| Compatibility engine | Catalog filter and checkout validate platform and EU/NA/UK/GLOBAL activation regions. Buyer country, account region, and preferred platform are not represented. | Partial. Current compatibility is activation-region only. Country and account constraints need authoritative product/platform rules. |
+| Compatibility engine | Catalog filter and checkout validate platform and EU/NA/UK/GLOBAL activation regions. Buyer country, account region, and preferred platform are not represented. | Partial. Current compatibility is activation-region only. Country and account constraints need authoritative product/SKU rules reviewed against platform guidance. The EU/EEA and UK buyer scope does not imply country-level compatibility. |
 | Intelligent ranking | Offers are currently ranked by total including the listed fee. The old seeded seller rating/sales are no longer returned or used. There is no dispute or fulfillment dataset. | Price-first ranking is implemented. Trust ranking is deferred until audited completed-transaction data exists. Expose sample size and date range with any future signal. |
 | Price history and wishlist | No price event history, saved product table, or notification settings exist. | Absent. Capture price observations with explicit source/time and add per-user saved items after verified accounts are available. |
 | Catalog-connected AI assistant | No assistant route, provider integration, or model credentials exist. | Absent. A useful version must call server-side catalog, inventory, and compatibility tools and refuse unsupported claims. Provider selection and credentials are needed. |
@@ -43,8 +43,8 @@ This audit is based on the code currently in the repository. The public deployme
 
 ## Owner inputs before commercial launch
 
-- Countries sold to and the business/tax jurisdictions. Tax treatment needs qualified review.
-- Authorized inventory sources, evidence needed for provenance, and what Passport fields may be public.
-- Supported account regions and platform restrictions from each product source.
+- Buyer-market scope selected as EU/EEA and UK. Business establishment country, seller model, and business/tax jurisdictions remain needed. Tax treatment needs qualified review.
+- Authorized inventory sources and evidence needed for provenance. A proposed review and disclosure process is documented in [trust evidence and launch-source policy](TRUST_EVIDENCE_POLICY.md).
+- Country-level account and platform restrictions from each product/SKU source. The policy records the recommended evidence model.
 - Payment-provider eligibility, refund/dispute policy, seller payout terms, and business verification.
 - Whether creators, independent developers, and affiliates are in the initial launch scope.
