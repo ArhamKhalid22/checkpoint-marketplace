@@ -58,7 +58,7 @@ const productFields = "p.slug,p.title,p.platform,p.genre,p.edition,p.description
 const offerFields = `
 	SELECT o.id,p.slug,p.title,p.platform,p.image,s.name,o.region,
 	o.base_cents,o.fee_cents,o.base_cents+o.fee_cents,
-	(SELECT COUNT(*) FROM inventory_keys k WHERE k.offer_id=o.id AND k.order_id IS NULL)
+	(SELECT COUNT(*) FROM eligible_inventory k WHERE k.offer_id=o.id AND k.hold IS NULL)
 	FROM offers o JOIN products p ON p.slug=o.product_slug JOIN sellers s ON s.id=o.seller_id
 `
 
@@ -140,7 +140,7 @@ func catalogMatches(ctx context.Context, db queryer, filter catalogFilter, query
 			SELECT o.base_cents + o.fee_cents AS total, o.region
 			FROM offers o
 			WHERE o.product_slug=p.slug AND ($1='' OR o.region='GLOBAL' OR o.region=$1)
-			  AND EXISTS (SELECT 1 FROM inventory_keys k WHERE k.offer_id=o.id AND k.order_id IS NULL)
+			  AND EXISTS (SELECT 1 FROM eligible_inventory k WHERE k.offer_id=o.id AND k.hold IS NULL)
 			ORDER BY total, (o.region='GLOBAL') DESC, o.id
 			LIMIT 1
 		) best ON true

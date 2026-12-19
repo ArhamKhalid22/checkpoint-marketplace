@@ -92,7 +92,7 @@ export interface KeyPassport {
   deliveryStatus: 'not_delivered' | 'delivered'
   deliveredAt?: number
 }
-export interface Order { id: string; createdAt: number; region: Region; totalCents: number; items: OrderItem[] }
+export interface Order { merchant?: string; paymentMode?: 'seller' | 'platform'; id: string; createdAt: number; region: Region; totalCents: number; items: OrderItem[] }
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message) }

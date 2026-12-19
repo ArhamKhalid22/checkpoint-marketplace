@@ -24,7 +24,7 @@ type fixture struct {
 	base   string
 }
 
-func setup(t *testing.T) fixture {
+func testDatabaseURL(t *testing.T) string {
 	t.Helper()
 	connection := os.Getenv("CHECKPOINT_TEST_DATABASE_URL")
 	if connection == "" {
@@ -55,7 +55,12 @@ func setup(t *testing.T) fixture {
 	options := address.Query()
 	options.Set("search_path", schema+",public")
 	address.RawQuery = options.Encode()
-	server, err := Open(context.Background(), Config{DatabaseURL: address.String(), QuoteSecret: "fixture-secret"})
+	return address.String()
+}
+
+func setup(t *testing.T) fixture {
+	t.Helper()
+	server, err := Open(context.Background(), Config{DatabaseURL: testDatabaseURL(t), QuoteSecret: "fixture-secret"})
 	if err != nil {
 		t.Fatal(err)
 	}

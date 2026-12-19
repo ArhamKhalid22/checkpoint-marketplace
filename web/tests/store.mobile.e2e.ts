@@ -34,3 +34,17 @@ test('filter on mobile, then block a cart offer when the buyer region changes', 
   await expect(page.getByRole('button', { name: 'Switch to United Kingdom and add Loot Station offer for €16.99 to cart' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false)
 })
+
+test('Lithuanian help and catalog chat fit the mobile viewport',async({page})=>{
+  await page.goto('/faq')
+  await page.getByRole('button',{name:'LT',exact:true}).click()
+  await page.getByPlaceholder('Ieškoti pagalbos straipsnių').fill('išmoką')
+  await page.getByText('Kada gausiu išmoką?').click()
+  await expect(page.getByText('Išmokos išjungtos.',{exact:false})).toBeVisible()
+  await page.getByRole('button',{name:'Open AI shopping assistant'}).click()
+  await page.locator('.chat-panel').getByRole('button',{name:'LT',exact:true}).click()
+  await page.getByLabel('Message assistant').fill('Neon Divide')
+  await page.getByLabel('Send question').click()
+  await expect(page.locator('.chat-message.assistant').last()).toContainText('paslaugos')
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false)
+})

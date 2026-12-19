@@ -1,3 +1,5 @@
+import {SupportPage, SellerPage, PaymentsPage} from './operations'
+import {AccountPage, RecoveryPage} from './security'
 import '@fontsource-variable/inter'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import './styles.css'
@@ -24,6 +26,11 @@ createRoot(document.getElementById('root')!).render(
         <Route path="register" element={<SignInPage />} />
         <Route path="orders" element={<OrdersPage />} />
         <Route path="orders/:id" element={<OrderPage />} />
+        <Route path="payments" element={<PaymentsPage />} />
+        <Route path="sell" element={<SellerPage />} />
+        <Route path="support" element={<SupportPage />} />
+        <Route path="account" element={<AccountPage />} />
+        <Route path="recover" element={<RecoveryPage />} />
         <Route path="help" element={<HelpPage />} />
         <Route path="faq" element={<HelpPage />} />
         <Route path="*" element={<div className="wrap page"><Empty title="Page not found" text="This page may have moved."

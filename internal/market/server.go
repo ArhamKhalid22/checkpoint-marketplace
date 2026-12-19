@@ -3,6 +3,7 @@ package market
 import (
 	"bytes"
 	"context"
+	"crypto/cipher"
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
@@ -23,6 +24,7 @@ import (
 )
 
 type Config struct {
+	Services      Services
 	DatabaseURL   string
 	QuoteSecret   string
 	SecureCookies bool
@@ -31,6 +33,10 @@ type Config struct {
 }
 
 type Server struct {
+	services        Services
+	vault           cipher.AEAD
+	mfaVault        cipher.AEAD
+	provider        *http.Client
 	db              *sql.DB
 	secret          []byte
 	secureCookies   bool
@@ -39,11 +45,25 @@ type Server struct {
 	openAIAPIKey    string
 	openAIModel     string
 	assistantClient *http.Client
+	recoverySlots   chan struct{}
+	recoveryJobs    sync.WaitGroup
 	authCleanupMu   sync.Mutex
 	lastAuthCleanup int64
 }
 
 func Open(ctx context.Context, config Config) (*Server, error) {
+	if e := config.Services.validate(config.SecureCookies); e != nil {
+		return nil, e
+	}
+	if (config.OpenAIAPIKey == "") != (config.OpenAIModel == "") {
+		return nil, errors.New("set both OpenAI settings or neither")
+	}
+	if config.Services.AILimit == 0 {
+		config.Services.AILimit = 12
+	}
+	if config.Services.AILimit < 1 || config.Services.AILimit > 60 {
+		return nil, errors.New("AI_LIMIT must be 1 through 60")
+	}
 	if config.DatabaseURL == "" {
 		return nil, errors.New("DATABASE_URL is required")
 	}
@@ -62,9 +82,13 @@ func Open(ctx context.Context, config Config) (*Server, error) {
 		db.Close()
 		return nil, fmt.Errorf("open marketplace database: %w", err)
 	}
-	s := &Server{db: db, secret: []byte(config.QuoteSecret), secureCookies: config.SecureCookies, now: time.Now,
+	s := &Server{services: config.Services, recoverySlots: make(chan struct{}, 8), provider: &http.Client{Timeout: 7 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, db: db, secret: []byte(config.QuoteSecret), secureCookies: config.SecureCookies, now: time.Now,
 		openAIAPIKey: config.OpenAIAPIKey, openAIModel: config.OpenAIModel,
-		assistantClient: &http.Client{Timeout: 8 * time.Second}}
+		assistantClient: &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	if e := s.protectInventory(ctx); e != nil {
+		db.Close()
+		return nil, e
+	}
 	if len(s.secret) == 0 {
 		s.secret = make([]byte, 32)
 		if _, err := rand.Read(s.secret); err != nil {
@@ -80,7 +104,7 @@ func Open(ctx context.Context, config Config) (*Server, error) {
 	return s, nil
 }
 
-func (s *Server) Close() error { return s.db.Close() }
+func (s *Server) Close() error { s.recoveryJobs.Wait(); return s.db.Close() }
 
 type fault struct {
 	Status        int
@@ -111,7 +135,7 @@ func (s *Server) handle(fn endpoint) http.HandlerFunc {
 				if s.secureCookies || r.TLS != nil {
 					scheme = "https"
 				}
-				if err != nil || origin.Scheme != scheme || !strings.EqualFold(origin.Host, r.Host) {
+				if err != nil || (s.services.Origin != "" && raw != s.services.Origin) || origin.Scheme != scheme || !strings.EqualFold(origin.Host, r.Host) {
 					fail(w, problem(http.StatusForbidden, "origin", "Open Checkpoint directly to continue."))
 					return
 				}
@@ -128,7 +152,7 @@ func (s *Server) handle(fn endpoint) http.HandlerFunc {
 func fail(w http.ResponseWriter, err error) {
 	var apiErr *fault
 	if !errors.As(err, &apiErr) {
-		slog.Error("request failed", "error", err)
+		slog.Error("request failed", "type", fmt.Sprintf("%T", err))
 		apiErr = problem(http.StatusInternalServerError, "internal", "Checkpoint hit a problem. Please try again.")
 	}
 	writeJSON(w, apiErr.Status, map[string]string{"code": apiErr.Code, "message": apiErr.Message})
@@ -169,6 +193,26 @@ func randomHex(bytes int) (string, error) {
 
 func (s *Server) Handler(static fs.FS) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/help", s.handle(s.help))
+	mux.HandleFunc("GET /api/batches", s.handle(s.batches))
+	mux.HandleFunc("POST /api/batches/review", s.handle(s.reviewBatch))
+	mux.HandleFunc("POST /api/compatibility", s.handle(s.checkCompatibility))
+	mux.HandleFunc("GET /api/tickets", s.handle(s.tickets))
+	mux.HandleFunc("POST /api/tickets", s.handle(s.tickets))
+	mux.HandleFunc("POST /api/stripe/checkout", s.handle(s.createCheckout))
+	mux.HandleFunc("POST /api/stripe/webhook", s.handle(s.stripeWebhook))
+	mux.HandleFunc("GET /api/payments", s.handle(s.payments))
+	mux.HandleFunc("POST /api/stripe/refund", s.handle(s.refund))
+	mux.HandleFunc("POST /api/sellers/{action}", s.handle(s.sellerAction))
+	mux.HandleFunc("GET /api/sellers", s.handle(s.sellers))
+	mux.HandleFunc("GET /api/config", s.handle(s.capabilities))
+	mux.HandleFunc("GET /api/account", s.handle(s.account))
+	mux.HandleFunc("POST /api/account/{action}", s.handle(s.changeAccount))
+	mux.HandleFunc("POST /api/auth/forgot", s.handle(s.forgot))
+	mux.HandleFunc("POST /api/auth/redeem", s.handle(s.redeem))
+	mux.HandleFunc("POST /api/auth/google", s.handle(s.googleStart))
+	mux.HandleFunc("GET /api/auth/google/callback", s.handle(s.googleCallback))
+	mux.HandleFunc("POST /api/auth/second-factor", s.handle(s.googleFactor))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
@@ -200,6 +244,9 @@ func (s *Server) Handler(static fs.FS) http.Handler {
 		mux.Handle("/", spa(static))
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.secureCookies {
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Frame-Options", "DENY")

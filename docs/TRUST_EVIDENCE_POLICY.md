@@ -6,6 +6,8 @@ The operating business is stated to be established in Lithuania. The intended fi
 
 The seller model, Lithuanian VAT status, product classification, and tax responsibility have not been supplied. Tax configuration and any claim that a displayed price includes VAT remain launch-blocked until those inputs receive qualified review. Lithuania's State Tax Inspectorate describes OSS as an optional way to simplify certain cross-border VAT obligations, but eligibility depends on the transactions and scheme involved. See [VMI's e-commerce and VAT guidance](https://www.vmi.lt/evmi/e-prekyba-ir-pvm-nuo-2021-m.-liepos-1-d.).
 
+The [sandbox workflow](SANDBOX.md) records reference IDs and manual decisions. The demo has no real identity documents, product rights or country rules. A test account passing Stripe checks cannot certify supply.
+
 ## Recommended source and review process
 
 ### Seller identity and payout eligibility
@@ -47,7 +49,7 @@ Until reviewed and implemented, continue to disclose listed fees separately from
 
 ## Required owner decisions before production integrations
 
-- Country where the operating business is established and where it is registered for tax.
+- The owner identified Lithuania as the operating country. Confirm the legal entity and actual tax registrations.
 - Whether the marketplace, seller, or another party is seller of record for each relevant product type.
 - Whether Stripe Connect remains the payment and seller-onboarding provider, including the intended account type and loss-liability model.
 - Initial seller types and accepted evidence for authorized sourcing, including evidence retention and review ownership.

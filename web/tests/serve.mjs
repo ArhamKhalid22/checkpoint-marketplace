@@ -18,7 +18,24 @@ try {
   created = true
   const app = spawn('go', ['run', './cmd/checkpoint'], {
     cwd: fileURLToPath(new URL('../..', import.meta.url)),
-    env: { ...process.env, HOST: '127.0.0.1', PORT: '18188', DATABASE_URL: database.href, APP_HTTPS: 'false' },
+    env: {
+      ...process.env,
+      MFA_KEY: randomBytes(32).toString('base64'),
+      VAULT_KEY: randomBytes(32).toString('base64'),
+      GOOGLE_CLIENT_ID: '',
+      GOOGLE_CLIENT_SECRET: '',
+      RESEND_API_KEY: '',
+      MAIL_FROM: '',
+      STRIPE_TEST_KEY: '',
+      STRIPE_WEBHOOK_SECRET: '',
+      OPENAI_API_KEY: '',
+      OPENAI_MODEL: '',
+      PUBLIC_ORIGIN: '',
+      HOST: '127.0.0.1',
+      PORT: '18188',
+      DATABASE_URL: database.href,
+      APP_HTTPS: 'false',
+    },
     stdio: 'inherit',
   })
   let stopping = false
@@ -33,5 +50,7 @@ try {
 } finally {
   try {
     if (created) await admin.query(`DROP SCHEMA ${schema} CASCADE`)
-  } finally { await admin.end() }
+  } finally {
+    await admin.end()
+  }
 }

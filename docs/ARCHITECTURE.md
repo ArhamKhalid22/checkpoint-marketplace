@@ -60,6 +60,14 @@ Title normalization lowercases, strips accents and normalizes separators. Postgr
 
 The server checks incoming JSON, validates origin when supplied, hashes passwords with bcrypt and uses HTTP-only, SameSite cookies with the Secure flag on HTTPS. Protected handlers derive the user from the session; the order SQL includes that user ID. All database inputs are bound parameters. Simulation and demo accounts are separate from real payment processing.
 
+## Security, operations and optional providers
+
+- Migrations 004–005 introduce shared throttling and Key Passport snapshots. Migration 006 adds account security, single-use token digests, audit events and independent vault checks. Version 007 records Stripe test sessions, holds, allocations and webhook IDs. Version 008 adds ticket threads and supplier reviews. Version 009 shares eligible inventory across discovery and fulfillment. Version 010 records the merchant label and refund attempts.
+- The simulator remains the default. Hosted sandbox checkout reserves an eligible key per line, then a verified paid webhook uses the same atomic fulfillment routine. Order history omits codes and an owner-scoped detail request retrieves each key. The optional inventory vault authenticates the offer and key ID. The MFA vault uses separate key material.
+- Staff access combines server-side role checks, verified email and a second-factor session. A ticket's internal notes are filtered in SQL. Batch evidence references stay private. Country matching reports coverage, exclusion, unavailable stock or uncertainty.
+- The assistant chooses among public bilingual articles and regional catalog records. It can match locally or use an optional structured model response. Only approved local data is rendered.
+- The [sandbox guide](SANDBOX.md) describes the two seller models, secrets, provider limitations and authorization boundaries.
+
 ## Verification and release
 
 - A Go test suite hits the HTTP endpoints against disposable schemas in a PostgreSQL test database.

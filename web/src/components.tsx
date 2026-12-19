@@ -129,7 +129,7 @@ function Header() {
         {(['Steam', 'Xbox', 'PlayStation'] as const).map(platform => <Link key={platform}
           className={storeActive && params.get('platform') === platform ? 'rail-current' : ''}
           to={catalogLink({ platform })}><PlatformIcon platform={platform} /> {platform}</Link>)}
-        <span className="nav-demo"><span /> Simulation mode</span>
+        <span className="nav-demo"><span /> Test mode</span>
       </div>
     </nav>
   </header>
@@ -139,22 +139,22 @@ function Footer() {
   return <footer className="footer">
     <div className="wrap footer-inner">
       <div><Wordmark /><p>Digital game keys. A marketplace demo for the Eneba engineering assignment.</p></div>
-      <nav aria-label="Footer"><Link to="/store">Store</Link><Link to="/store?deals=1&sort=discount">Deals</Link><Link to="/orders">Orders</Link><Link to="/help">Help & FAQ</Link></nav>
-      <span>EUR · listed fees included · tax not configured · simulated payments</span>
+      <nav aria-label="Footer"><Link to="/store">Store</Link><Link to="/store?deals=1&sort=discount">Deals</Link><Link to="/orders">Orders</Link><Link to="/help">Help & FAQ</Link><Link to="/support">Support</Link><Link to="/sell">Sell</Link></nav>
+      <span>EUR · listed fees included · tax not configured · test payments only</span>
     </div>
   </footer>
 }
 
 export function Layout() {
   const { pathname, search } = useLocation()
-  const { notice } = useStore()
+  const { notice, user } = useStore()
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   useEffect(() => {
     if (pathname === '/store' && new URLSearchParams(search).has('q')) window.scrollTo(0, 0)
   }, [pathname, search])
   return <>
     <Header />
-    <main id="main" tabIndex={-1}><Outlet /></main>
+    <main id="main" tabIndex={-1}><Outlet key={/^\/(account|payments|sell|support|orders|checkout)(\/|$)/.test(pathname) ? user?.id ?? 'guest' : 'public'} /></main>
     <Footer />
     <div className="toast-area" role="status" aria-live="polite">
       {notice && <span className="toast"><Check size={18} /> {notice}</span>}

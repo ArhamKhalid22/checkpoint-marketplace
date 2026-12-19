@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: Checkpoint Marketplace API
-  version: 1.0.0
+  version: 1.1.0
   description: Same-origin REST API for a fictional game-key marketplace.
 servers:
   - url: /
@@ -98,8 +98,8 @@ paths:
   /api/support/assistant:
     post:
       operationId: askSupportAssistant
-      summary: Ask the optional catalog and FAQ assistant
-      description: Requires server-side OPENAI_API_KEY and OPENAI_MODEL. The question and current public demo catalog, offers, price, activation-region labels, stock snapshot, and approved FAQ are sent to the configured model. Conversation, order, and account data are not stored or provided.
+      summary: Match a question to a public catalog or FAQ record
+      description: Choose local matching to keep the request on the server. External matching requires configured OpenAI credentials and sends the question and public record labels. Answers are rendered from trusted data.
       requestBody:
         required: true
         content:
@@ -109,6 +109,8 @@ paths:
               additionalProperties: false
               required: [message]
               properties:
+                local: { type: boolean, default: false }
+                region: { $ref: "#/components/schemas/Region" }
                 message: { type: string, minLength: 2, maxLength: 500 }
                 language: { type: string, enum: [en, lt], default: en }
       responses:
@@ -121,6 +123,7 @@ paths:
                 required: [answer]
                 properties:
                   answer: { type: string }
+                  source: { type: string }
         "429": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
@@ -278,6 +281,322 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
+  /api/config:
+    get:
+      operationId: publicConfig
+      summary: Get provider flags and published business details
+      responses:
+        "200": { description: Result returned }
+        default: { $ref: "#/components/responses/Error" }
+  /api/help:
+    get:
+      operationId: getHelp
+      summary: List approved help articles
+      parameters:
+        - { name: language, in: query, schema: { enum: [en, lt] } }
+      responses:
+        "200": { description: Result returned }
+        default: { $ref: "#/components/responses/Error" }
+  /api/account:
+    get:
+      operationId: getAccount
+      summary: Get account security details and active devices
+      security: [{ SessionCookie: [] }]
+      responses:
+        "200": { description: Result returned }
+        default: { $ref: "#/components/responses/Error" }
+  /api/account/{action}:
+    post:
+      operationId: manageAccount
+      summary: Manage verification, two-step sign-in or sessions
+      security: [{ SessionCookie: [] }]
+      parameters:
+        - { name: action, in: path, required: true, schema: { enum: [revoke, logout-all, verify, enroll, enable, disable] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                device: { type: string }
+                password: { type: string }
+                code: { type: string }
+      responses:
+        "200": { description: Result returned }
+        "204": { description: No response body }
+        default: { $ref: "#/components/responses/Error" }
+  /api/auth/forgot:
+    post:
+      operationId: forgotPassword
+      summary: Request password recovery with a generic response
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: { type: string }
+      responses:
+        "202": { description: Request accepted }
+        default: { $ref: "#/components/responses/Error" }
+  /api/auth/redeem:
+    post:
+      operationId: redeemAction
+      summary: Consume a recovery token or confirm an email in a matching session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, token]
+              properties:
+                kind: { type: string }
+                token: { type: string }
+                password: { type: string }
+      responses:
+        "204": { description: No response body }
+        default: { $ref: "#/components/responses/Error" }
+  /api/auth/google:
+    post:
+      operationId: startGoogle
+      summary: Begin Google login or password-confirmed account linking
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                link: { type: boolean }
+                password: { type: string }
+      responses:
+        "200": { description: Result returned }
+        default: { $ref: "#/components/responses/Error" }
+  /api/auth/google/callback:
+    get:
+      operationId: googleCallback
+      summary: Consume Google authorization and browser state
+      parameters:
+        - { name: state, in: query, required: true, schema: { type: string } }
+        - { name: code, in: query, schema: { type: string } }
+      responses:
+        "303": { description: Redirect to the application }
+        default: { $ref: "#/components/responses/Error" }
+  /api/auth/second-factor:
+    post:
+      operationId: finishGoogle
+      summary: Finish Google login with the browser challenge cookie
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        "200": { description: Result returned }
+        default: { $ref: "#/components/responses/Error" }
+  /api/compatibility:
+    post:
+      operationId: checkCompatibility
+      summary: Check available inventory against evidence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [offer, country, account, platform]
+              properties:
+                offer: { type: string }
+                country: { type: string }
+                account: { type: string }
+                platform: { type: string }
+      responses:
+        "200": { description: Result returned }
+        default: { $ref: "#/components/responses/Error" }
+  /api/batches:
+    get:
+      operationId: listBatches
+      summary: List batch counts and latest status for authorized reviewers
+      security: [{ SessionCookie: [] }]
+      responses:
+        "200": { description: Result returned }
+        default: { $ref: "#/components/responses/Error" }
+  /api/batches/review:
+    post:
+      operationId: reviewBatch
+      summary: Record a private review and public coverage for a batch
+      security: [{ SessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [offer, batch, evidence, decision, validUntil]
+              properties:
+                offer: { type: string }
+                batch: { type: string }
+                label: { type: string }
+                evidence: { type: string }
+                decision: { type: string }
+                countries: { type: array, items: { type: string } }
+                accounts: { type: array, items: { type: string } }
+                validUntil: { type: integer }
+      responses:
+        "200": { description: Result returned }
+        default: { $ref: "#/components/responses/Error" }
+  /api/sellers:
+    get:
+      operationId: listSellers
+      summary: View own seller application or the authorized review queue
+      security: [{ SessionCookie: [] }]
+      parameters:
+        - { name: scope, in: query, schema: { enum: [review] } }
+      responses:
+        "200": { description: Result returned }
+        default: { $ref: "#/components/responses/Error" }
+  /api/sellers/{action}:
+    post:
+      operationId: sellerAction
+      summary: Manage a sandbox Connect application
+      security: [{ SessionCookie: [] }]
+      parameters:
+        - { name: action, in: path, required: true, schema: { enum: [apply, onboard, refresh, review] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                id: { type: string }
+                name: { type: string }
+                country: { type: string }
+                type: { type: string }
+                evidence: { type: string }
+                seller: { type: string }
+                decision: { type: string }
+      responses:
+        "200": { description: Result returned }
+        "204": { description: No response body }
+        default: { $ref: "#/components/responses/Error" }
+  /api/tickets:
+    get:
+      operationId: listTickets
+      summary: List own requests or the authorized staff queue
+      security: [{ SessionCookie: [] }]
+      parameters:
+        - { name: scope, in: query, schema: { enum: [staff] } }
+      responses:
+        "200": { description: Result returned }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: writeTicket
+      summary: Start a support case or add a message
+      security: [{ SessionCookie: [] }]
+      parameters:
+        - { name: scope, in: query, schema: { enum: [staff] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [message]
+              properties:
+                id: { type: string }
+                category: { type: string }
+                order: { type: string }
+                message: { type: string }
+                internal: { type: boolean }
+                assign: { type: boolean }
+                status: { type: string }
+                priority: { type: string }
+      responses:
+        "201": { description: Record created }
+        default: { $ref: "#/components/responses/Error" }
+  /api/payments:
+    get:
+      operationId: listPayments
+      summary: Get sandbox status or finance queue
+      security: [{ SessionCookie: [] }]
+      parameters:
+        - { name: scope, in: query, schema: { enum: [finance] } }
+      responses:
+        "200": { description: Result returned }
+        default: { $ref: "#/components/responses/Error" }
+  /api/stripe/checkout:
+    post:
+      operationId: stripeCheckout
+      summary: Reserve a signed cart and return its hosted sandbox URL
+      security: [{ SessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token]
+              properties:
+                token: { type: string }
+      responses:
+        "200": { description: Result returned }
+        "201": { description: Record created }
+        default: { $ref: "#/components/responses/Error" }
+  /api/stripe/webhook:
+    post:
+      operationId: stripeWebhook
+      summary: Receive a signed sandbox event from Stripe
+      parameters:
+        - { name: Stripe-Signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "204": { description: No response body }
+        default: { $ref: "#/components/responses/Error" }
+  /api/stripe/refund:
+    post:
+      operationId: requestRefund
+      summary: Request a sandbox refund in EUR cents with finance privileges
+      security: [{ SessionCookie: [] }]
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, amount]
+              properties:
+                id: { type: string }
+                amount: { type: integer, minimum: 1 }
+      responses:
+        "202": { description: Request accepted }
+        default: { $ref: "#/components/responses/Error" }
 components:
   securitySchemes:
     SessionCookie:
@@ -306,6 +625,7 @@ components:
             required: [email, password]
             properties:
               email: { type: string, format: email, maxLength: 254 }
+              code: { type: string, description: Authenticator or one-use recovery code for login }
               password:
                 type: string
                 description: Registration requires at least 10 characters. The UTF-8 limit is 72 bytes.
@@ -460,6 +780,8 @@ components:
       required: [id, createdAt, region, totalCents, items]
       properties:
         id: { type: string }
+        merchant: { type: string, description: Merchant snapshot for a Stripe sandbox receipt }
+        paymentMode: { enum: [seller, platform] }
         createdAt: { type: integer, description: UNIX time in seconds }
         region: { $ref: "#/components/schemas/Region" }
         totalCents: { type: integer }
@@ -479,19 +801,19 @@ components:
         image: { type: string }
         baseCents: { type: integer }
         feeCents: { type: integer }
-        key: { type: string, description: Synthetic game key visible to its purchaser }
+        key: { type: string, description: Synthetic key in owner detail and checkout responses. Empty in history. }
         passport: { $ref: "#/components/schemas/KeyPassport" }
     KeyPassport:
       type: object
       required: [sellerVerification, supplierProvenance, productRegion, platform, deliveryStatus]
       properties:
         sellerVerification: { type: string, enum: [unrecorded, pending, verified, rejected] }
-        sellerVerifiedAt: { type: integer, nullable: true, description: UNIX time in seconds }
+        sellerVerifiedAt: { type: integer, description: UNIX time in seconds }
         supplierProvenance: { type: string, enum: [unrecorded, pending, verified, rejected] }
-        supplierName: { type: string, nullable: true, description: Returned only after provenance is verified }
-        provenanceReviewedAt: { type: integer, nullable: true, description: UNIX time in seconds }
+        supplierName: { type: string, description: Returned only after provenance is verified }
+        provenanceReviewedAt: { type: integer, description: UNIX time in seconds }
         productRegion: { $ref: "#/components/schemas/OfferRegion" }
         platform: { $ref: "#/components/schemas/Platform" }
-        inventoryBatch: { type: string, nullable: true, description: Returned only after provenance is verified }
+        inventoryBatch: { type: string, description: Returned only after provenance is verified }
         deliveryStatus: { type: string, enum: [not_delivered, delivered] }
-        deliveredAt: { type: integer, nullable: true, description: UNIX time in seconds }
+        deliveredAt: { type: integer, description: UNIX time in seconds }

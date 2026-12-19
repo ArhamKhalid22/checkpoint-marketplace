@@ -80,6 +80,7 @@ func (s *Server) auth(mode string) endpoint {
 		body := struct {
 			Email    string `json:"email"`
 			Password string `json:"password"`
+			Code     string `json:"code"`
 		}{}
 		if err := readJSON(w, r, &body); err != nil {
 			return err
@@ -87,7 +88,7 @@ func (s *Server) auth(mode string) endpoint {
 		ctx := r.Context()
 		email := strings.ToLower(strings.TrimSpace(body.Email))
 		throttled := problem(http.StatusTooManyRequests, "auth_limit", "Too many attempts. Try again in a minute.")
-		allowed, err := s.allowAuthAttempt(r, "ip:"+clientIP(r), 60)
+		allowed, err := s.allowAuthAttempt(r, "ip:"+s.ip(r), 60)
 		if err != nil {
 			return err
 		}
@@ -123,14 +124,15 @@ func (s *Server) auth(mode string) endpoint {
 
 		u := user{Email: email}
 		var signupHash []byte
+		var version int64
 		if mode == "login" {
 			var hash []byte
-			err := s.db.QueryRowContext(ctx, "SELECT id,password_hash FROM users WHERE email=$1", email).Scan(&u.ID, &hash)
+			err := s.db.QueryRowContext(ctx, "SELECT id,password_hash,credential_version FROM users WHERE email=$1", email).Scan(&u.ID, &hash, &version)
 			if errors.Is(err, sql.ErrNoRows) {
 				hash = s.dummyHash
 			} else if err != nil {
 				return err
-			} else if bytes.Equal(hash, []byte(demoPasswordMarker)) {
+			} else if bytes.Equal(hash, []byte(demoPasswordMarker)) || bytes.Equal(hash, []byte("google only")) {
 				u.ID = ""
 				hash = s.dummyHash
 			}
@@ -155,18 +157,13 @@ func (s *Server) auth(mode string) endpoint {
 			}
 			u.ID = id
 		}
-		token, err := randomHex(32)
-		if err != nil {
-			return err
-		}
-		digest := sha256.Sum256([]byte(token))
 		tx, err := s.db.BeginTx(ctx, nil)
 		if err != nil {
 			return err
 		}
 		defer tx.Rollback()
 		if signupHash != nil {
-			result, err := tx.ExecContext(ctx, "INSERT INTO users VALUES ($1,$2,$3,$4) ON CONFLICT(email) DO NOTHING", u.ID, email, signupHash, s.now().Unix())
+			result, err := tx.ExecContext(ctx, "INSERT INTO users(id,email,password_hash,created_at) VALUES ($1,$2,$3,$4) ON CONFLICT(email) DO NOTHING", u.ID, email, signupHash, s.now().Unix())
 			if err != nil {
 				return err
 			}
@@ -178,23 +175,13 @@ func (s *Server) auth(mode string) endpoint {
 				return problem(http.StatusConflict, "email_in_use", "An account with that email already exists.")
 			}
 		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at<=$1", s.now().Unix()); err != nil {
+		if err = s.issueSession(w, r, tx, u.ID, version, body.Code, mode); err != nil {
 			return err
 		}
-		if prior, err := r.Cookie(sessionName); err == nil {
-			priorDigest := sha256.Sum256([]byte(prior.Value))
-			if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE token_hash=$1", priorDigest[:]); err != nil {
-				return err
-			}
+		if mode == "register" && s.services.ResendKey != "" {
+			_ = s.mailToken(r.Context(), u, "verify")
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO sessions VALUES ($1,$2,$3)", digest[:], u.ID, s.now().Add(sessionLife).Unix()); err != nil {
-			return err
-		}
-		if err := tx.Commit(); err != nil {
-			return err
-		}
-		s.setSession(w, token, int(sessionLife.Seconds()))
-		writeJSON(w, http.StatusOK, map[string]user{"user": u})
+		writeJSON(w, 200, map[string]user{"user": u})
 		return nil
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -27,9 +28,35 @@ func run() error {
 	defer stop()
 	startup, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
+	limit, err := strconv.Atoi(getenv("AI_LIMIT", "12"))
+	if err != nil {
+		return errors.New("invalid AI_LIMIT")
+	}
 	store, err := market.Open(startup, market.Config{
-		DatabaseURL: os.Getenv("DATABASE_URL"), QuoteSecret: os.Getenv("QUOTE_SECRET"), SecureCookies: os.Getenv("APP_HTTPS") == "true",
-		OpenAIAPIKey: os.Getenv("OPENAI_API_KEY"), OpenAIModel: os.Getenv("OPENAI_MODEL"),
+		Services: market.Services{
+			MFAKey:          os.Getenv("MFA_KEY"),
+			Merchant:        os.Getenv("SANDBOX_MERCHANT"),
+			Origin:          os.Getenv("PUBLIC_ORIGIN"),
+			VaultKey:        os.Getenv("VAULT_KEY"),
+			GoogleID:        os.Getenv("GOOGLE_CLIENT_ID"),
+			GoogleSecret:    os.Getenv("GOOGLE_CLIENT_SECRET"),
+			ResendKey:       os.Getenv("RESEND_API_KEY"),
+			MailFrom:        os.Getenv("MAIL_FROM"),
+			StripeKey:       os.Getenv("STRIPE_TEST_KEY"),
+			WebhookSecret:   os.Getenv("STRIPE_WEBHOOK_SECRET"),
+			SupportEmail:    os.Getenv("SUPPORT_EMAIL"),
+			LegalName:       os.Getenv("LEGAL_NAME"),
+			CompanyNumber:   os.Getenv("COMPANY_NUMBER"),
+			Address:         os.Getenv("COMPANY_ADDRESS"),
+			VATNumber:       os.Getenv("VAT_NUMBER"),
+			TrustCloudflare: os.Getenv("TRUST_CLOUDFLARE") == "true",
+			AILimit:         limit,
+		},
+		DatabaseURL:   os.Getenv("DATABASE_URL"),
+		QuoteSecret:   os.Getenv("QUOTE_SECRET"),
+		SecureCookies: os.Getenv("APP_HTTPS") == "true",
+		OpenAIAPIKey:  os.Getenv("OPENAI_API_KEY"),
+		OpenAIModel:   os.Getenv("OPENAI_MODEL"),
 	})
 	if err != nil {
 		return err

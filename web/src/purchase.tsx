@@ -1,3 +1,4 @@
+import { useConfig, google, type Config } from './security'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowRight, Check, ChevronRight, CircleAlert, CircleCheck, Copy, CreditCard, FlaskConical, Globe2, KeyRound, LockKeyhole, ShieldCheck, ShoppingBag, Trash2 } from 'lucide-react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -87,24 +88,28 @@ export function SignInPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const next = new URLSearchParams(location.search).get('next')
-  const target = next === '/checkout' || next === '/orders' || /^\/orders\/[0-9a-f]{24}$/.test(next ?? '') ? next! : '/orders'
+  const target = ['/account','/support','/sell','/checkout','/payments'].includes(next ?? '') || next === '/orders' || /^\/orders\/[0-9a-f]{24}$/.test(next ?? '') ? next! : '/orders'
+  const config=useConfig()
+  const googleState=new URLSearchParams(location.search).get('google')
+  const [factor,setFactor]=useState(false)
   const register = location.pathname === '/register'
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  async function signIn(mode: 'demo' | 'register' | 'login', payload: Record<string, FormDataEntryValue | null>) {
+  async function signIn(mode: 'demo' | 'register' | 'login' | 'second-factor', payload: Record<string, FormDataEntryValue | null>) {
     if (busy) return
     setBusy(true); setError('')
     try {
       const result = await post<{ user: User }>(`/api/auth/${mode}`, payload)
       setUser(result.user)
       navigate(target, { replace: true })
-    } catch (issue) { setError(describe(issue)) }
+    } catch (issue) { if(issue instanceof ApiError && issue.code==='factor_required')setFactor(true);setError(describe(issue)) }
     finally { setBusy(false) }
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    void signIn(register ? 'register' : 'login', { email: form.get('email'), password: form.get('password') })
+    if(googleState==='mfa')void signIn('second-factor',{code:form.get('code')})
+    else void signIn(register ? 'register' : 'login', { email: form.get('email'), password: form.get('password'),code:form.get('code')??'' })
   }
   if (user) return <Navigate to={target} replace />
   return <div className="wrap page auth-page">
@@ -115,12 +120,17 @@ export function SignInPage() {
       <p>{target === '/checkout' ? 'Sign in to complete your purchase and keep your keys in one place.' : 'Access your orders and digital game keys.'}</p>
       {sessionError && <p className="caution">The session could not be verified. You can try signing in again.</p>}
       <form className="auth-form" onSubmit={submit} key={location.pathname}>
-        <label>Email<input name="email" type="email" autoComplete="email" maxLength={254} required placeholder="you@example.test" /></label>
+        {googleState==='failed' && <Problem>Google sign-in expired or failed. Try again.</Problem>}
+        {googleState==='link' && <Problem>Sign in with your password first, then link Google in Account security.</Problem>}
+        {googleState!=='mfa' && <><label>Email<input name="email" type="email" autoComplete="email" maxLength={254} required placeholder="you@example.test" /></label>
         <label>Password<input name="password" type="password" minLength={register ? 10 : 1} maxLength={72}
-          autoComplete={register ? 'new-password' : 'current-password'} required placeholder={register ? 'At least 10 characters' : 'Your password'} /></label>
+          autoComplete={register ? 'new-password' : 'current-password'} required placeholder={register ? 'At least 10 characters' : 'Your password'} /></label></>}
+        {(factor&&!register || googleState==='mfa') && <label>Authenticator or recovery code<input required name="code" autoComplete="one-time-code" maxLength={20}/></label>}
         {error && <Problem>{error}</Problem>}
         <button className="button primary full" disabled={busy} type="submit">{busy ? 'Working…' : register ? 'Create account' : 'Sign in'} <ArrowRight size={17} /></button>
       </form>
+      {config?.google && <button className="button secondary full" disabled={busy} onClick={()=>{setBusy(true);void google().catch(e=>{setError(describe(e));setBusy(false)})}}>Continue with Google</button>}
+      {config?.email && !register && <p className="auth-switch"><Link to="/recover">Forgot password?</Link></p>}
       <p className="auth-switch">{register ? 'Already have an account?' : 'New to Checkpoint?'}{' '}
         <Link to={`${register ? '/signin' : '/register'}${location.search}`} onClick={() => setError('')}>{register ? 'Sign in' : 'Create an account'}</Link>
       </p>
@@ -158,12 +168,15 @@ export function CheckoutPage() {
 }
 
 function Checkout({ owner }: { owner: string }) {
+  const settings=useResource<Config>('/api/config')
+  const config=settings.data
   const { cart, cartId, region, removePurchased, setUser, notify } = useStore()
   const navigate = useNavigate()
   const request = cart.length && cartId ? JSON.stringify({ offerIds: cart, region, cartId }) : null
   const [reload, retry] = useState(0)
   const [price, setPrice] = useState<{ key: string; quote?: Quote; error?: string }>()
-  const [recovery, setRecovery] = useState<Attempt | null>(() => getAttempt(owner))
+  const [saved, setRecovery] = useState<Attempt | null>(() => getAttempt(owner))
+  const recovery=config?.stripe ? null : saved
   const [payment, setPayment] = useState<Payment>('approve')
   const [failure, setFailure] = useState<{ message: string; code?: string }>()
   const [pending, setPending] = useState(false)
@@ -185,9 +198,18 @@ function Checkout({ owner }: { owner: string }) {
 
   const state = price?.key === key ? price : undefined
   const quote = state?.quote
-  const buttonTitle = payment === 'decline' ? 'Run declined payment' : quote ? `Pay ${money(quote.cart.totalCents)} in demo` : 'Pay in demo'
+  const buttonTitle = config?.stripe ? 'Continue to Stripe sandbox' : payment === 'decline' ? 'Run declined payment' : quote ? `Pay ${money(quote.cart.totalCents)} in demo` : 'Pay in demo'
   async function pay() {
     if (inFlight.current || (!quote && !recovery)) return
+    if (config?.stripe && quote) {
+      inFlight.current=true;setPending(true);setFailure(undefined)
+      try {
+        const res=await post<{url:string}>('/api/stripe/checkout',{token:quote.token})
+        window.location.assign(res.url)
+      } catch(e) {setFailure({message:describe(e),code:e instanceof ApiError?e.code:undefined})}
+      finally {inFlight.current=false;setPending(false)}
+      return
+    }
     const attempt = recovery ?? { token: quote!.token, payment, key: checkoutID(), owner, cartId: cartId ?? undefined, region }
     inFlight.current = true
     rememberAttempt(owner, attempt)
@@ -217,6 +239,9 @@ function Checkout({ owner }: { owner: string }) {
       if (resolved && recovery) retry(value => value + 1)
     } finally { inFlight.current = false; setPending(false) }
   }
+  if (settings.error) return <Problem retry={settings.retry}>{settings.error}</Problem>
+  if (!config) return <Loading label="Checking payment options…" />
+  const mixed = config.stripe && config.merchant==='seller' && new Set(quote?.cart.lines.map(l=>l.offer?.seller)).size>1
   const stale = failure?.code === 'cart_changed' || failure?.code === 'quote_expired' || failure?.code === 'quote_used'
   return <div className="wrap page narrow-page">
     <Breadcrumb><Link to="/cart">Cart</Link><span>/</span><span>Checkout</span></Breadcrumb>
@@ -234,13 +259,14 @@ function Checkout({ owner }: { owner: string }) {
         <CartLines value={quote.cart} />
         <section className="panel payment-panel" aria-labelledby="payment-title">
           <div className="payment-title"><CreditCard size={22} /><h2 id="payment-title">Test payment</h2></div>
-          <p>Run a simulated payment. A successful test delivers a synthetic game key.</p>
+          {config?.stripe ? <><p>Stripe sandbox · {config.merchant==='seller'?'One seller per payment. Split mixed carts before continuing.':'Platform checkout.'} Use only test payment details. Orders contain synthetic keys.</p>
+          <div className="work-actions">{mixed&&<Link to="/cart" className="back-link">Return to cart to keep one seller</Link>}<Link to="/payments" className="back-link">Pending payments</Link><Link to="/account" className="back-link">Verify your email</Link></div></> : <><p>Run a simulated payment. A successful test delivers a synthetic game key.</p>
           <label>Payment scenario<select value={payment} onChange={event => {
             setPayment(event.target.value as Payment)
             if (!stale) setFailure(undefined)
           }} disabled={pending}>
             <option value="approve">Approve payment</option><option value="decline">Decline payment</option>
-          </select></label>
+          </select></label></>}
           {failure && <Problem>{failure.message}</Problem>}
           {failure?.code === 'quote_used' ? <Link to="/orders" className="back-link">Open order history</Link> : stale && <div className="checkout-recovery">
             <button className="button secondary small" onClick={() => { setFailure(undefined); retry(value => value + 1) }}>Get a new quote</button>
@@ -249,7 +275,7 @@ function Checkout({ owner }: { owner: string }) {
         </section>
       </div>
       <OrderTotal cart={quote.cart}>
-        <button className="button primary full" disabled={pending || stale} onClick={() => void pay()}>
+        <button className="button primary full" disabled={mixed || pending || stale} onClick={() => void pay()}>
           {pending ? 'Processing…' : buttonTitle} <LockKeyhole size={16} />
         </button>
         <span className="summary-note"><Globe2 size={16} /> Activating in {regionNames[region]}</span>
@@ -277,7 +303,7 @@ function History() {
   return <div className="wrap page narrow-page">
     <Breadcrumb><span>Orders</span></Breadcrumb>
     <PageHead title="Order history" subtitle={user?.email}>
-      <button className="button secondary" onClick={() => void signOut()}>Sign out</button>
+      <div className="work-actions"><Link className="button secondary" to="/account">Account security</Link><Link className="button secondary" to="/payments">Payments</Link><Link className="button secondary" to="/support">Support</Link><button className="button secondary" onClick={() => void signOut()}>Sign out</button></div>
     </PageHead>
     {result.error ? <Problem retry={result.retry}>{result.error}</Problem> : result.loading ? <Loading label="Loading your orders…" /> :
       !result.data?.items.length ? <Empty title="No orders yet" text="Completed purchases and their keys will appear here."
@@ -338,6 +364,9 @@ function Receipt() {
     {result.error ? <Problem retry={result.retry}>{result.error}</Problem> :
       !order ? <Loading label="Loading your keys…" /> :
         <div className="receipt-list">
+          {order.paymentMode && <section className="panel work-card"><h2>Stripe test receipt</h2>
+          <p>Payment to {order.merchant || (order.paymentMode==='seller' ? order.items[0]?.seller : 'Checkpoint')} · {order.paymentMode==='seller'?'Seller charge':'Platform charge'}</p>
+          <p>Sandbox only. No money was collected. Tax calculation is disabled.</p></section>}
           {order.items.map(item => <article className="panel key-card" key={item.offerId}>
             <img src={item.image} alt="" width="81" height="90" />
             <div className="key-body">
@@ -353,6 +382,7 @@ function Receipt() {
             <ul>{[...new Set(order.items.map(item => item.platform))].map(platform =>
               <li key={platform}><a href={activationGuides[platform]} target="_blank" rel="noreferrer">{platform} activation guide</a></li>)}</ul>
           </details>
+          <Link className="back-link" to={'/support?order='+order.id+'&topic=activation'}>Report an issue or request a refund</Link>
           <BackLink to="/orders">Back to order history</BackLink>
         </div>}
   </div>

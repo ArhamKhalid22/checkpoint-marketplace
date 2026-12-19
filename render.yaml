@@ -10,6 +10,8 @@ services:
         value: "true"
       - key: QUOTE_SECRET
         generateValue: true
+      - key: MFA_KEY
+        generateValue: true
       - key: DATABASE_URL
         fromDatabase:
           name: checkpoint-marketplace-db

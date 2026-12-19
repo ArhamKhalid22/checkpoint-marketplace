@@ -76,6 +76,7 @@ test('search bilingual help articles and show the unconfigured assistant state',
   await expect(page.getByRole('heading', { name: 'Help center' })).toBeVisible()
   await expect(page.getByText('Payments and delivered keys are simulated.', { exact: false })).toBeVisible()
   await page.getByPlaceholder('Search help articles').fill('refund')
+  await page.getByText('Can I request a refund?').click()
   await expect(page.getByText(/refund policy and real payment\/refund process have not been configured/)).toBeVisible()
   await page.getByRole('button', { name: 'LT', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Pagalbos centras' })).toBeVisible()

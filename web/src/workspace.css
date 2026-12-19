@@ -1,0 +1,182 @@
+.workspace {
+  max-width: 1000px;
+  padding-bottom: 100px;
+}
+.work-grid,
+.backup {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.work-card {
+  padding: clamp(16px, 3vw, 26px);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  margin-bottom: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.work-card h2,
+.work-card h3,
+.work-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 19px;
+  letter-spacing: -0.03em;
+}
+.work-card h2 svg,
+.work-card h3 svg {
+  color: var(--violet);
+}
+.work-actions {
+  flex-wrap: wrap;
+  font-size: 13px;
+  letter-spacing: normal;
+}
+.work-card .auth-form {
+  margin: 0;
+}
+.work-card p,
+.work-card small,
+.work-line,
+.work-card time,
+.form-hint {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.work-card small {
+  display: block;
+  font-size: 11px;
+}
+.work-card code {
+  font-size: 14px;
+  color: var(--lime);
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+.work-line {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.work-line > span,
+.work-line > div {
+  color: var(--text);
+  min-width: 0;
+}
+.work-card select,
+.work-card textarea {
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid #534468;
+  border-radius: 6px;
+  padding: 10px;
+  resize: vertical;
+}
+.work-card a:not(.button) {
+  color: var(--violet);
+  text-decoration: underline;
+}
+.work-card .button {
+  align-self: flex-start;
+}
+.work-card .button.primary {
+  align-self: stretch;
+}
+.footer {
+  padding-bottom: 90px;
+}
+.toast-area {
+  bottom: 82px;
+}
+@media (max-width: 680px) {
+  .work-grid,
+  .backup {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .work-card input,
+  .work-card textarea {
+    font-size: 16px;
+  }
+  .work-card .button {
+    width: 100%;
+  }
+  .work-line {
+    flex-wrap: wrap;
+  }
+  .footer-inner nav {
+    flex-wrap: wrap;
+  }
+}
+
+.work-card.compatibility {
+  display: block;
+  padding: 14px 18px;
+  font-size: 14px;
+}
+.compatibility summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.compatibility summary svg {
+  color: var(--violet);
+  vertical-align: middle;
+  margin: 0 6px;
+}
+.compatibility[open] summary {
+  margin-bottom: 14px;
+}
+.work-card fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.work-card label {
+  min-width: 0;
+}
+.work-card input[type='checkbox'] {
+  width: 18px;
+  min-height: 18px;
+}
+.thread-message {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  white-space: pre-wrap;
+  line-height: 1.55;
+  font-size: 14px;
+}
+.thread-message small {
+  margin-bottom: 6px;
+  color: var(--violet);
+}
+.footer-inner nav {
+  flex-wrap: wrap;
+}
+.chat-panel button.chat-faq-link {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.chat-panel .work-actions {
+  gap: 0;
+}
+.chat-messages {
+  min-height: 0;
+}
+.chat-panel .chat-language button.selected {
+  background: var(--surface-3);
+  color: var(--lime);
+}

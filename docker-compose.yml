@@ -17,6 +17,8 @@ services:
   app:
     build: .
     environment:
+      MFA_KEY: ${MFA_KEY:-}
+      VAULT_KEY: ${VAULT_KEY:-}
       DATABASE_URL: postgresql://checkpoint:checkpoint@db:5432/checkpoint?sslmode=disable
     ports:
       - "127.0.0.1:8080:8080"

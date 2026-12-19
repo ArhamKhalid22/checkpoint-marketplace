@@ -2,9 +2,11 @@
 
 Checkpoint is a digital game-key marketplace for the Eneba Intern Assignment 2027. It uses React, TypeScript, Go, and PostgreSQL. The games, prices, sellers and keys are fictional.
 
-> **Demo only.** Checkpoint does not process real payments, onboard real sellers, or provide real game keys. Checkout is simulated. Do not use it to sell to customers or enter payment details. See the [production readiness audit](docs/PRODUCTION_READINESS.md) and [differentiation audit](docs/DIFFERENTIATION_AUDIT.md) for the gaps, phases, and required owner setup.
+> **Demo only.** Checkpoint does not process real payments, onboard real sellers, or provide real game keys. Checkout defaults to a simulator. An isolated Stripe sandbox is optional. Do not use it to sell to customers or enter payment details. See the [production readiness audit](docs/PRODUCTION_READINESS.md) and [differentiation audit](docs/DIFFERENTIATION_AUDIT.md) for the gaps, phases, and required owner setup.
 
-The searchable [Help Center and FAQ](/help) is available in English and Lithuanian. The AI assistant is included in the interface and has a server-side OpenAI Responses API integration, but requires `OPENAI_API_KEY` and `OPENAI_MODEL` in the hosting secret manager. Until configured, it directs visitors to the factual demo FAQ. Do not enable it for customers until the provider's data-processing terms and privacy disclosures are reviewed.
+[Open the public demo](https://checkpoint-marketplace.onrender.com/) · [English and Lithuanian FAQ](https://checkpoint-marketplace.onrender.com/help) · [Sandbox operator guide](docs/SANDBOX.md)
+
+The assistant answers from the bilingual FAQ and current regional catalog without any AI key. Optional AI matching sends the current question and public record labels to OpenAI after a visitor selects it. Customer accounts, orders and key delivery stay outside the assistant.
 
 **Start with Neon Divide.** The cheapest list price is €15.99, but that seller’s fee takes its total to €20.19. The lowest total that activates in Europe is €17.33. Add it to the cart and use an individual demo account to see a declined payment, retry and key delivery.
 
@@ -15,6 +17,8 @@ docker compose up --build
 ```
 
 Open [the local storefront](http://127.0.0.1:8080/). The server applies its migrations and seeds the catalog on first startup. Compose keeps the database in a named volume.
+
+For optional two-step sign-in, provider testing, inventory encryption and staff access see the [operator guide](docs/SANDBOX.md).
 
 For host development, start only PostgreSQL with `docker compose up -d db`. Use Go 1.26.12 or newer and Node.js 22.12 or newer.
 
@@ -31,7 +35,9 @@ With Go running, `npm --prefix web run dev` enables frontend hot reload. [.env.e
 1. Search for `neon dvie` from the header and open the match. Compare seller totals with listed fees included. Expand **Show other offers** to inspect incompatible offers. Seller verification and performance history are not recorded in this demo.
 2. Add the lowest eligible offer to the cart. Continue to checkout and choose **Continue with a demo account**.
 3. Run **Decline payment**, then switch to **Approve payment**. Open order history to retrieve the same key and inspect its Key Passport. The seeded demo has no seller verification or supplier provenance records.
-4. Reproduce the final-key race with `go test -race -v ./internal/market -run TestLastKeyRaceAndRetry` after setting `CHECKPOINT_TEST_DATABASE_URL`. Two independent buyers receive valid quotes for one key. One gets a receipt, the other gets a cart conflict. A replay returns the original receipt.
+4. Check a country and gaming account on a product. Unreviewed inventory returns an unknown result. Ask the assistant about Neon Divide, then start a private support request from an order.
+5. Register a separate test account for device management and authenticator setup. The simulator guest does not need an email or a personal password.
+6. Reproduce the final-key race with `go test -race -v ./internal/market -run TestLastKeyRaceAndRetry` after setting `CHECKPOINT_TEST_DATABASE_URL`. Two independent buyers receive valid quotes for one key. One gets a receipt, the other gets a cart conflict. A replay returns the original receipt.
 
 ## Verify
 

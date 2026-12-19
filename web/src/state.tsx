@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, post, parseRegion, checkoutID, type Region, type User } from './data'
 
+const sessionKey = 'checkpoint-session-changed'
+export function sessionChanged() { save(sessionKey, checkoutID()) }
 const cartKey = 'checkpoint-cart'
 const regionKey = 'checkpoint-region'
 type Basket = { id: string | null; offerIds: string[] }
@@ -53,6 +55,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const sessionRequest = useRef<AbortController | null>(null)
   const setUser = useCallback((current: User | null) => {
     sessionRequest.current?.abort()
+    sessionChanged()
     setUserState(current)
     setSessionError(false)
   }, [])
@@ -88,6 +91,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     function sync(event: StorageEvent) {
       if (event.storageArea !== localStorage) return
+      if (event.key === sessionKey) { window.location.reload(); return }
       if (event.key === cartKey || event.key === null) applyBasket(readBasket())
       if (event.key === regionKey || event.key === null) setRegionState(parseRegion(stored(regionKey, 'EU')) ?? 'EU')
     }
@@ -120,7 +124,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return current.offerIds.some(value => ids.includes(value))
         ? current.offerIds.filter(value => !ids.includes(value)) : current.offerIds
     }),
-    logout: async () => { await post('/api/auth/logout', {}) },
+    logout: async () => { await post('/api/auth/logout', {}); sessionChanged() },
   }), [region, basket, user, sessionError, notice, setUser, updateBasket])
   return <Store.Provider value={value}>{children}</Store.Provider>
 }

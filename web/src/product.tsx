@@ -1,3 +1,4 @@
+import { Compatibility } from './operations'
 import { useState } from 'react'
 import { Check, ChevronDown, CircleAlert, Globe2, KeyRound, ShieldCheck, ShoppingBag, Zap } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
@@ -23,7 +24,7 @@ function OfferRow({ offer, region, lowest }: { offer: Offer; region: Region; low
     <div className="offer-activation">
       <span><Globe2 size={16} /> {regionNames[offer.region]}</span>
       <small className={eligible ? 'good' : 'caution'}>
-        {eligible ? <><Check size={13} /> Activates in {regionNames[region]}</> : <><CircleAlert size={13} /> Region mismatch</>}
+        {eligible ? <><Check size={13} /> Region label matches {regionNames[region]}</> : <><CircleAlert size={13} /> Region mismatch</>}
       </small>
     </div>
     <div className="offer-stock">
@@ -84,6 +85,7 @@ function ProductContent({ slug }: { slug: string }) {
       <span><KeyRound size={17} /> Digital demo key</span>
       <span><CircleAlert size={17} /> Seller verification not on record</span>
     </div>
+    <Compatibility offers={offers}/>
     <section id="offers" className="offers" aria-labelledby="offer-title">
       <div className="offers-head">
         <div><h2 id="offer-title">Compare seller offers</h2><p>{eligible.length} available for {regionNames[region]} · Lowest listed-fee total first</p></div>

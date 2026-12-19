@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -257,14 +258,19 @@ func nullString(value sql.NullString) *string {
 }
 
 type order struct {
-	ID        string      `json:"id"`
-	CreatedAt int64       `json:"createdAt"`
-	Region    string      `json:"region"`
-	Total     int         `json:"totalCents"`
-	Items     []orderItem `json:"items"`
+	Merchant    string      `json:"merchant,omitempty"`
+	PaymentMode string      `json:"paymentMode,omitempty"`
+	ID          string      `json:"id"`
+	CreatedAt   int64       `json:"createdAt"`
+	Region      string      `json:"region"`
+	Total       int         `json:"totalCents"`
+	Items       []orderItem `json:"items"`
 }
 
 func (s *Server) checkout(w http.ResponseWriter, r *http.Request) error {
+	if s.services.StripeKey != "" {
+		return problem(403, "sandbox_only", "This environment only supports Stripe test checkout.")
+	}
 	actor, err := s.requireUser(r)
 	if err != nil {
 		return err
@@ -299,7 +305,7 @@ func (s *Server) checkout(w http.ResponseWriter, r *http.Request) error {
 		if !bytes.Equal(existingHash, requestHash[:]) {
 			return problem(http.StatusConflict, "idempotency_conflict", "This payment identifier already belongs to a different attempt.")
 		}
-		return replayOrder(w, ctx, tx, actor.ID, existingID)
+		return s.replayOrder(w, ctx, tx, actor.ID, existingID)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err
@@ -309,12 +315,19 @@ func (s *Server) checkout(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if quote.CartID != "" {
+		var held bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sandbox_payments WHERE user_id=$1 AND cart_id=$2 AND status='pending')", actor.ID, quote.CartID).Scan(&held); err != nil {
+			return err
+		}
+		if held {
+			return cartChanged()
+		}
 		err := tx.QueryRowContext(ctx, "SELECT id FROM orders WHERE user_id=$1 AND cart_id=$2", actor.ID, quote.CartID).Scan(&existingID)
 		if err == nil {
 			if req.Payment == "decline" {
 				return problem(http.StatusConflict, "quote_used", "This cart was already paid. Your keys are available in order history.")
 			}
-			return replayOrder(w, ctx, tx, actor.ID, existingID)
+			return s.replayOrder(w, ctx, tx, actor.ID, existingID)
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
@@ -357,45 +370,65 @@ func (s *Server) checkout(w http.ResponseWriter, r *http.Request) error {
 	if req.Payment == "decline" {
 		return problem(http.StatusPaymentRequired, "payment_declined", "The test payment was declined. Your cart is ready for another attempt.")
 	}
-	id, err := randomHex(12)
+	result, err := s.fulfill(ctx, tx, actor.ID, quote, basket, idem, requestHash[:], "")
 	if err != nil {
 		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusCreated, result)
+	return nil
+}
+
+func (s *Server) fulfill(ctx context.Context, tx *sql.Tx, buyerID string, quote lockedQuote, basket cart, idem string, requestHash []byte, hold string) (order, error) {
+	id, err := randomHex(12)
+	if err != nil {
+		return order{}, err
 	}
 	when := s.now().Unix()
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO orders (id,user_id,request_key,request_hash,quote_nonce,created_at,region,total_cents,cart_id)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,''))
-	`, id, actor.ID, idem, requestHash[:], quote.Nonce, when, quote.Region, basket.Total, quote.CartID); err != nil {
-		return err
+	`, id, buyerID, idem, requestHash[:], quote.Nonce, when, quote.Region, basket.Total, quote.CartID); err != nil {
+		return order{}, err
 	}
 	result := order{ID: id, CreatedAt: when, Region: quote.Region, Total: basket.Total, Items: make([]orderItem, 0, len(basket.Lines))}
 	for position, line := range basket.Lines {
 		o := line.Offer
 		var keyID int64
 		var code string
+		var sealed []byte
 		var verifiedAt, provenanceReviewedAt, deliveredAt sql.NullInt64
 		var supplierName, batchReference sql.NullString
 		var sellerVerification, provenance string
 		err = tx.QueryRowContext(ctx, `
 			WITH claimed AS (
-				UPDATE inventory_keys SET order_id=$1, delivered_at=$3 WHERE id=(
-					SELECT id FROM inventory_keys WHERE offer_id=$2 AND order_id IS NULL ORDER BY id LIMIT 1
-				) AND order_id IS NULL
-				RETURNING id,offer_id,code,provenance_status,provenance_reviewed_at,batch_reference,delivered_at,supplier_name
+				UPDATE inventory_keys SET order_id=$1, delivered_at=$3, hold=NULL WHERE id=(
+					SELECT id FROM eligible_inventory WHERE offer_id=$2
+                      AND hold IS NOT DISTINCT FROM NULLIF($4::text,'') ORDER BY id LIMIT 1
+                ) AND order_id IS NULL AND hold IS NOT DISTINCT FROM NULLIF($4::text,'')
+				RETURNING id,offer_id,code,sealed_code,provenance_status,provenance_reviewed_at,batch_reference,delivered_at,supplier_name
 			)
-			SELECT claimed.id,claimed.code,s.verification_status,s.verified_at,claimed.provenance_status,
+			SELECT claimed.id,claimed.code,claimed.sealed_code,s.verification_status,s.verified_at,claimed.provenance_status,
 				claimed.provenance_reviewed_at,
 				CASE WHEN claimed.provenance_status='verified' THEN claimed.supplier_name ELSE NULL END,
 				CASE WHEN claimed.provenance_status='verified' THEN claimed.batch_reference ELSE NULL END,
 				claimed.delivered_at
 			FROM claimed JOIN offers o ON o.id=claimed.offer_id JOIN sellers s ON s.id=o.seller_id
-		`, id, o.ID, when).Scan(&keyID, &code, &sellerVerification, &verifiedAt, &provenance,
+		`, id, o.ID, when, hold).Scan(&keyID, &code, &sealed, &sellerVerification, &verifiedAt, &provenance,
 			&provenanceReviewedAt, &supplierName, &batchReference, &deliveredAt)
 		if errors.Is(err, sql.ErrNoRows) {
-			return cartChanged()
+			return order{}, cartChanged()
 		}
 		if err != nil {
-			return err
+			return order{}, err
+		}
+		if sealed != nil {
+			code, err = s.unseal(sealed, fmt.Sprintf("inventory:%s:%d", o.ID, keyID))
+			if err != nil {
+				return order{}, err
+			}
 		}
 		passport := keyPassport{SellerVerification: sellerVerification, SellerVerifiedAt: nullInt64(verifiedAt),
 			SupplierProvenance: provenance, SupplierName: nullString(supplierName), ProvenanceReviewedAt: nullInt64(provenanceReviewedAt),
@@ -410,19 +443,18 @@ func (s *Server) checkout(w http.ResponseWriter, r *http.Request) error {
 		`, id, o.ID, keyID, item.ProductSlug, item.Title, item.Seller, item.Platform, item.Region, item.Image, item.Base, item.Fee, position,
 			passport.SellerVerification, passport.SellerVerifiedAt, passport.SupplierName, passport.SupplierProvenance,
 			passport.ProvenanceReviewedAt, passport.InventoryBatch, passport.DeliveredAt); err != nil {
-			return err
+			return order{}, err
+		}
+		if _, err = tx.ExecContext(ctx, "UPDATE order_items SET review_id=(SELECT review_id FROM inventory_keys WHERE id=$1) WHERE key_id=$1", keyID); err != nil {
+			return order{}, err
 		}
 		result.Items = append(result.Items, item)
 	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	writeJSON(w, http.StatusCreated, result)
-	return nil
+	return result, nil
 }
 
-func replayOrder(w http.ResponseWriter, ctx context.Context, tx *sql.Tx, userID, orderID string) error {
-	result, err := fetchOrders(ctx, tx, userID, orderID)
+func (s *Server) replayOrder(w http.ResponseWriter, ctx context.Context, tx *sql.Tx, userID, orderID string) error {
+	result, err := s.fetchOrders(ctx, tx, userID, orderID)
 	if err != nil {
 		return err
 	}
@@ -437,15 +469,17 @@ func replayOrder(w http.ResponseWriter, ctx context.Context, tx *sql.Tx, userID,
 	return nil
 }
 
-func fetchOrders(ctx context.Context, db queryer, userID, id string) ([]order, error) {
+func (s *Server) fetchOrders(ctx context.Context, db queryer, userID, id string) ([]order, error) {
 	rows, err := db.QueryContext(ctx, `
-			SELECT o.id,o.created_at,o.region,o.total_cents,
-				i.offer_id,i.product_slug,i.title,i.seller,i.platform,i.region,i.image,i.base_cents,i.fee_cents,k.code,
+			SELECT o.id,o.created_at,o.region,o.total_cents,coalesce(pay.merchant_name,''),
+                CASE WHEN pay.id IS NULL THEN '' WHEN pay.account='' THEN 'platform' ELSE 'seller' END,
+				i.offer_id,i.product_slug,i.title,i.seller,i.platform,i.region,i.image,i.base_cents,i.fee_cents,CASE WHEN $2='' THEN '' ELSE k.code END,CASE WHEN $2<>'' THEN k.sealed_code END,k.id,
 				i.seller_verification_status,i.seller_verified_at,i.provenance_status,i.provenance_reviewed_at,
 				CASE WHEN i.provenance_status='verified' THEN i.supplier_name ELSE NULL END,
 				CASE WHEN i.provenance_status='verified' THEN i.batch_reference ELSE NULL END,i.delivered_at
 		FROM orders o JOIN order_items i ON i.order_id=o.id
 		JOIN inventory_keys k ON k.id=i.key_id AND k.order_id=o.id
+ LEFT JOIN sandbox_payments pay ON pay.order_id=o.id
 		WHERE o.user_id=$1 AND ($2='' OR o.id=$2)
 		ORDER BY o.created_at DESC,o.id,i.position
 	`, userID, id)
@@ -457,12 +491,20 @@ func fetchOrders(ctx context.Context, db queryer, userID, id string) ([]order, e
 	for rows.Next() {
 		var o order
 		var i orderItem
+		var sealed []byte
+		var keyID int64
 		var sellerVerifiedAt, provenanceReviewedAt, deliveredAt sql.NullInt64
 		var supplierName, batchReference sql.NullString
-		if err := rows.Scan(&o.ID, &o.CreatedAt, &o.Region, &o.Total, &i.OfferID, &i.ProductSlug, &i.Title, &i.Seller,
-			&i.Platform, &i.Region, &i.Image, &i.Base, &i.Fee, &i.Key, &i.Passport.SellerVerification, &sellerVerifiedAt,
+		if err := rows.Scan(&o.ID, &o.CreatedAt, &o.Region, &o.Total, &o.Merchant, &o.PaymentMode, &i.OfferID, &i.ProductSlug, &i.Title, &i.Seller,
+			&i.Platform, &i.Region, &i.Image, &i.Base, &i.Fee, &i.Key, &sealed, &keyID, &i.Passport.SellerVerification, &sellerVerifiedAt,
 			&i.Passport.SupplierProvenance, &provenanceReviewedAt, &supplierName, &batchReference, &deliveredAt); err != nil {
 			return nil, err
+		}
+		if sealed != nil {
+			i.Key, err = s.unseal(sealed, fmt.Sprintf("inventory:%s:%d", i.OfferID, keyID))
+			if err != nil {
+				return nil, err
+			}
 		}
 		i.Passport.SellerVerifiedAt = nullInt64(sellerVerifiedAt)
 		i.Passport.SupplierName = nullString(supplierName)
@@ -490,7 +532,7 @@ func (s *Server) orderHistory(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	orders, err := fetchOrders(r.Context(), s.db, u.ID, "")
+	orders, err := s.fetchOrders(r.Context(), s.db, u.ID, "")
 	if err != nil {
 		return err
 	}
@@ -503,7 +545,7 @@ func (s *Server) orderDetails(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	orders, err := fetchOrders(r.Context(), s.db, u.ID, r.PathValue("id"))
+	orders, err := s.fetchOrders(r.Context(), s.db, u.ID, r.PathValue("id"))
 	if err != nil {
 		return err
 	}
