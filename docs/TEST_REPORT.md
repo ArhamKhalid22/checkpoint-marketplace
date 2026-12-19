@@ -35,6 +35,10 @@ The PostgreSQL suite passed 29 top-level Go tests under the race detector with n
 
 Stripe, Google, Resend and OpenAI integrations used isolated HTTP fixtures and locally signed events or tokens. The browser suite ran with external credentials disabled. These runs do not establish provider approval, email deliverability, live payment success, customer activity, legal compliance or real seller identity. The [operator guide](SANDBOX.md) lists the separate staging checks.
 
+## Browser test isolation
+
+The first GitHub run exposed a fixture conflict. Recovery consumed the only low-list-price offer before the comparison test read it. The two paths now use separate PostgreSQL schemas and servers. All 12 browser journeys passed in sequential and two-worker runs without retries.
+
 ## Interview priorities
 
 1. Compare Neon Divide’s lowest list price and lowest eligible total. Explain why the regional offer survives navigation.

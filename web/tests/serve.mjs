@@ -32,7 +32,7 @@ try {
       OPENAI_MODEL: '',
       PUBLIC_ORIGIN: '',
       HOST: '127.0.0.1',
-      PORT: '18188',
+      PORT: process.env.CHECKPOINT_TEST_PORT ?? '18188',
       DATABASE_URL: database.href,
       APP_HTTPS: 'false',
     },

@@ -8,7 +8,7 @@ The default path uses local FAQ and catalog search, a payment simulator and synt
 2. Open `/help`, switch languages, then ask the chat about “Neon Divide”, a pending payment or a refund. Product answers use the selected activation region. The product page offers a separate country, gaming account country and platform check. Missing rules produce an unknown answer.
 3. Register with a test address, open Orders → Account security, add the setup key to a test authenticator and verify the code. Save the eight recovery codes privately. Test session revocation from another tab. The guest demo account has no password and cannot enroll.
 4. Use the simulated decline and approve paths, open the Key Passport, then start a ticket from a receipt. Support cases persist. The public demo has no promised support response or real refund service.
-5. For full integration tests run the [verification commands](../README.md#verify). Playwright creates a temporary schema, generates fresh keys and disables provider calls. Use a test database and leave `CHECKPOINT_E2E_BASE_URL` unset. Tests consume finite synthetic inventory.
+5. For full integration tests run the [verification commands](../README.md#verify). Playwright starts two Go processes on loopback ports 18188 and 18189 with separate schemas, fresh keys and disabled provider calls. This isolates the last-key recovery test from price comparison. Use a test database and leave both URL overrides unset. For external test installations, point `CHECKPOINT_E2E_BASE_URL` and `CHECKPOINT_RECOVERY_BASE_URL` at distinct disposable stores. Tests consume finite synthetic inventory.
 
 ## Storage and deployment
 
