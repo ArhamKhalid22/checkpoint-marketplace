@@ -34,6 +34,7 @@ func run() error {
 	}
 	store, err := market.Open(startup, market.Config{
 		Services: market.Services{
+			Revision:        os.Getenv("RENDER_GIT_COMMIT"),
 			MFAKey:          os.Getenv("MFA_KEY"),
 			Merchant:        os.Getenv("SANDBOX_MERCHANT"),
 			Origin:          os.Getenv("PUBLIC_ORIGIN"),

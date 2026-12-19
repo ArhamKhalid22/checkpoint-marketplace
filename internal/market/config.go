@@ -18,6 +18,7 @@ import (
 )
 
 type Services struct {
+	Revision                                                                             string
 	Merchant                                                                             string
 	Origin, VaultKey, MFAKey, GoogleID, GoogleSecret, ResendKey, MailFrom                string
 	StripeKey, WebhookSecret, SupportEmail, LegalName, CompanyNumber, Address, VATNumber string

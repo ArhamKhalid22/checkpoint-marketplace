@@ -510,7 +510,17 @@ func TestLockedOfferDoesNotBlockUnrelatedCheckout(t *testing.T) {
 func TestRequestValidationAndReadiness(t *testing.T) {
 	f := setup(t)
 	c := buyer(t)
-	f.send(c, "GET", "/healthz", nil, "").want(t, 200, nil)
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	for _, spec := range []struct{ input, want string }{
+		{"", ""}, {"bad", ""}, {sha[:39] + "z", ""}, {sha, sha},
+	} {
+		f.server.services.Revision = spec.input
+		res := f.send(c, "GET", "/healthz", nil, "")
+		res.want(t, 200, nil)
+		if res.headers.Get("X-Checkpoint-Revision") != spec.want || res.headers.Get("Cache-Control") != "no-store" {
+			t.Fatal("invalid public deployment metadata")
+		}
+	}
 	offerResponse := f.send(c, "GET", "/api/products/neon-divide", nil, "")
 	offerResponse.want(t, 200, nil)
 	if bytes.Contains(offerResponse.body, []byte(`"rating"`)) || bytes.Contains(offerResponse.body, []byte(`"sales"`)) {

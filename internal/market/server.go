@@ -221,6 +221,12 @@ func (s *Server) Handler(static fs.FS) http.Handler {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
+		// Limit public deployment metadata to a complete Git commit ID.
+		if rev := s.services.Revision; len(rev) == 40 {
+			if _, err := hex.DecodeString(rev); err == nil {
+				w.Header().Set("X-Checkpoint-Revision", rev)
+			}
+		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /api/home/hero", s.handle(s.hero))

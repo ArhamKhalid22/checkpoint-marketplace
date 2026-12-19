@@ -12,6 +12,8 @@ The default path uses local FAQ and catalog search, a payment simulator and synt
 
 ## Storage and deployment
 
+The Blueprint uses the root Dockerfile on `main`. After a deployment, compare `git rev-parse origin/main` with the `X-Checkpoint-Revision` header from `curl -fsSI https://checkpoint-marketplace.onrender.com/healthz`. The app takes this value from [Render's commit metadata](https://render.com/docs/environment-variables#render_git_commit). Health alone only confirms database connectivity. Verify the served revision and the simulator flag at `/api/config` before testing checkout. A missing header means the revision is unconfirmed.
+
 - The Render Blueprint asks for a one-time generated `MFA_KEY`. The existing `QUOTE_SECRET` signs checkout quotes. The two secrets serve different purposes. See [Render secret generation](https://render.com/docs/blueprint-spec#generating-random-secrets).
 - `VAULT_KEY` is a separate, optional inventory migration. Back up the database and rehearse a restore with the matching keys before enabling it on an existing store. Stop old binaries before the change. Startup replaces inventory codes with keyed fingerprints and authenticated ciphertext in one transaction. Historical keys remain available to their owners. Backups made before this step can contain plaintext.
 - Vault keys must be distinct, stable, base64-encoded random 32-byte values. Missing or incorrect keys after initialization stop startup. Restore the original matching key from your secrets manager. No automatic rotation or recovery bypass exists. Avoid rolling back to a binary that cannot interpret the newer MFA or inventory schema.
