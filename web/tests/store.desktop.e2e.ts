@@ -105,3 +105,18 @@ test('catalog price follows its activation region into offers and checkout', asy
   await expect(page.getByRole('heading', { name: 'Payment complete' })).toBeVisible()
   await expect(page.getByText('Steam · United Kingdom · Loot Station')).toBeVisible()
 })
+
+test('the feature block retries independently of the hero and catalog', async ({ page }) => {
+  let failing = true
+  await page.route('**/api/home/features', route => failing
+    ? route.fulfill({ status: 503, json: { message: 'Feature block unavailable' } })
+    : route.continue())
+  await page.goto('/')
+  await expect(page.getByRole('alert')).toContainText('Feature block unavailable')
+  await expect(page.getByRole('heading', { name: 'Trending now' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Deals worth playing' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Neon Divide', exact: true }).first()).toBeVisible()
+  failing = false
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('region', { name: 'Marketplace features' })).toContainText('Fee-transparent pricing')
+})

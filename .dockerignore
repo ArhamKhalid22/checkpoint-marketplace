@@ -8,3 +8,6 @@ agent-chat.md
 submission-email.md
 **/test-results
 docs/AI_CHAT_LOG.md
+/output/
+/outputs/
+/tmp/

@@ -7,6 +7,7 @@ The browser and API share an origin. Send JSON objects on POST requests. Authent
 | Route | Request or result |
 | --- | --- |
 | `GET /healthz` | Ready when PostgreSQL responds. The optional `X-Checkpoint-Revision` response header identifies the deployed Git commit on Render. |
+| `GET /api/home/features` | Ordered icon IDs, titles and descriptions from PostgreSQL. |
 | `GET /api/home/hero` | Active campaign, including text, artwork path, action and product slug. |
 | `GET /api/home/trending`, `GET /api/home/deals` | Independent collections. Optional `region`. |
 | `GET /api/products` | Supports `q`, `platform`, `region`, `max`, `sort` and `deals=1`. Priced cards include the activation region of that offer. |

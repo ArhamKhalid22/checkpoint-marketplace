@@ -22,6 +22,25 @@ paths:
                 properties:
                   status: { const: ok }
         "503": { description: The database is unavailable }
+  /api/home/features:
+    get:
+      operationId: getMarketplaceFeatures
+      summary: Get the ordered marketplace feature block
+      responses:
+        "200":
+          description: Independent feature descriptions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [icon, title, detail]
+                  properties:
+                    icon: { enum: [price, region, delivery] }
+                    title: { type: string }
+                    detail: { type: string }
+        default: { $ref: "#/components/responses/Error" }
   /api/home/hero:
     get:
       operationId: getHero

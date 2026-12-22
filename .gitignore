@@ -12,3 +12,6 @@ web/*.tsbuildinfo
 /submission-email.md
 web/test-results/
 /docs/AI_CHAT_LOG.md
+/output/
+/outputs/
+/tmp/

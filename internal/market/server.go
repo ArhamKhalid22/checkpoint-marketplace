@@ -229,6 +229,7 @@ func (s *Server) Handler(static fs.FS) http.Handler {
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+	mux.HandleFunc("GET /api/home/features", s.handle(s.features))
 	mux.HandleFunc("GET /api/home/hero", s.handle(s.hero))
 	mux.HandleFunc("GET /api/home/trending", s.handle(s.collection("trending", "popular")))
 	mux.HandleFunc("GET /api/home/deals", s.handle(s.collection("deals", "discount")))

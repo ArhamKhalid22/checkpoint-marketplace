@@ -7,7 +7,7 @@ Checkpoint presents a fictional digital game-key marketplace for the Eneba Inter
 | Priority | Requirement | Acceptance evidence |
 | --- | --- | --- |
 | 1 | Browse all games, filter by platform, activation region and price, and sort results. | Catalog API and browser tests cover filters and sort. The URL carries the current view. |
-| 1 | Render independently sourced homepage blocks. | Hero, trending and deals each have a separate API request and loading/error state. Titles and products are database-backed. |
+| 1 | Render independently sourced homepage blocks. | Hero, marketplace features, trending and deals each have a separate API request and loading/error state. Titles and products are database-backed. |
 | 1 | Search from every page, including partial names and typos. | Global search and keyboard suggestions use the catalog API. Search fixtures include accents, token order and adjacent transpositions. |
 | 1 | Compare competing sellers for a game. | Offers show total including the listed fee, activation eligibility, stock, and an explicit note when seller evidence is unavailable. The least expensive eligible total is first. |
 | 1 | Register and sign in, buy a key with simulated payment, and revisit orders. | The browser journey uses the real API. Go tests cover ownership checks, a final-key race, retries, stale pricing and rollback. |

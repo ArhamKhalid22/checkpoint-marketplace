@@ -36,14 +36,29 @@ function HomeCollection({ kind }: { kind: 'trending' | 'deals' }) {
   </section>
 }
 
+const featureIcons = { price: CircleCheck, region: Globe2, delivery: KeyRound }
+type Feature = { icon: keyof typeof featureIcons; title: string; detail: string }
+
+function MarketplaceFeatures() {
+  const block = useResource<Feature[]>('/api/home/features')
+  if (block.error) return <Problem retry={block.retry}>{block.error}</Problem>
+  if (!block.data) return <div className="assurance" aria-busy="true" />
+  if (block.data.length === 0) return null
+  return <section className="assurance" aria-label="Marketplace features">
+    {block.data.map(({ icon, title, detail }) => {
+      const Icon = featureIcons[icon] ?? CircleCheck
+      return <div key={icon}>
+        <span className="assurance-icon"><Icon size={22} aria-hidden /></span>
+        <span><strong>{title}</strong><small>{detail}</small></span>
+      </div>
+    })}
+  </section>
+}
+
 export function Home() {
   return <div className="wrap home-content">
     <Hero />
-    <div className="assurance" aria-label="Marketplace features">
-      <div><span className="assurance-icon"><CircleCheck size={22} /></span><span><strong>Fee-transparent pricing</strong><small>Listed fees shown before checkout</small></span></div>
-      <div><span className="assurance-icon"><Globe2 size={22} /></span><span><strong>Region-aware offers</strong><small>Find keys that activate where you play</small></span></div>
-      <div><span className="assurance-icon"><KeyRound size={22} /></span><span><strong>Instant digital delivery</strong><small>Demo key delivered after payment</small></span></div>
-    </div>
+    <MarketplaceFeatures />
     <HomeCollection kind="trending" />
     <HomeCollection kind="deals" />
   </div>

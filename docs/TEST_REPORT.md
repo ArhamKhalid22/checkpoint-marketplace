@@ -2,6 +2,14 @@
 
 Local verification on December 19, 2026 used PostgreSQL 18.7, the production Vite build, and desktop Chromium plus Playwright's Pixel 7 profile. Browser tests ran against the real Go API and a disposable PostgreSQL schema.
 
+## December 22 assignment review
+
+The previously published revision passed 29 Go race tests, 4 frontend unit tests and 12 browser journeys. The final review found a static feature strip alongside the three database-backed home blocks. Migration 011 now stores the strip independently. A Go test edits its title and order, and a browser test simulates an outage and recovers just that section. The revised 13 browser journeys, frontend unit suite, schema upgrade and feature test passed locally.
+
+A separate local scan used axe-core 4.10.3 at 390 and 1366 pixels on Home, Store, Neon Divide, sign-in, Help and the empty cart. No automated WCAG 2.0 or 2.1 A/AA rule violations or horizontal overflow were reported in those views. Manual assistive-technology testing and real network measurements remain separate work.
+
+A restore drill created an isolated PostgreSQL 18 cluster with fresh inventory and MFA keys. A demo buyer completed checkout. After a clean shutdown the cluster was copied, restored into a separate directory and restarted with the same keys. The original session retrieved the same receipt and key. No hosted database or production credentials were used.
+
 ## Evidence
 
 | Check | Evidence |
