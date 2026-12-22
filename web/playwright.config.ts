@@ -39,7 +39,7 @@ export default defineConfig({
     ? undefined
     : [
         {
-          command: 'go test -count=1 -timeout=0 -run ^TestProviderPreview$ ./internal/market',
+          command: 'go test -tags showcase -count=1 -timeout=0 -run ^TestProviderPreview$ ./internal/market',
           cwd: resolve('..'),
           env: { CHECKPOINT_PREVIEW_PORT: '18195', CHECKPOINT_PREVIEW_WEB: resolve('dist') },
           url: providerURL + '/healthz',

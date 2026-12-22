@@ -4,6 +4,24 @@ permissions:
   contents: read
 
 jobs:
+  showcase:
+    if: github.ref == 'refs/heads/codex/marketplace-lab'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the disposable lab container
+        run: |
+          set -euo pipefail
+          docker build --file Dockerfile.demo --tag checkpoint-showcase .
+          host=checkpoint-marketplace-lab.onrender.com
+          docker run --detach --name showcase -p 127.0.0.1:18197:10000 \
+            -e RENDER_EXTERNAL_URL="https://$host" -e RENDER_GIT_COMMIT="$GITHUB_SHA" checkpoint-showcase
+          url=http://127.0.0.1:18197
+          curl -fsS --retry 20 --retry-delay 2 --retry-all-errors "$url/healthz" | jq -e '.status == "ok"'
+          curl -fsS -H "Host: $host" "$url/api/config" | jq -e '.providerDemo and .google and .stripe and .hostedDemo'
+          curl -fsS -H "Host: $host" "$url/register" | grep -q '/assets/index-'
+      - if: failure()
+        run: docker logs showcase
   verify:
     runs-on: ubuntu-latest
     services:
@@ -32,8 +50,8 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: go vet ./...
-      - run: go test -race -v ./...
+      - run: go vet -tags showcase ./...
+      - run: go test -tags showcase -race -v ./...
       - run: npm ci && npm run build && npm test
         working-directory: web
       - run: npx playwright install --with-deps chromium

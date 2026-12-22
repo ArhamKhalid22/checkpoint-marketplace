@@ -4,9 +4,9 @@
 
 This branch adds experimental workflows to the assignment. It keeps the original simulator, identity controls, stock allocation and receipt recovery. No provider, privileged user, verified profile, seller outcome, order or observation history is provisioned for these workflows.
 
-## Try Google sign-up and Stripe locally
+## Try the Google and Stripe simulations
 
-The [offline walkthrough](PROVIDER_DEMO.md) uses a separate test binary. It exercises Google account creation and Stripe payment events in a local test schema. The regular application keeps its existing simulator unless provider settings are supplied. A successful Google callback now returns to an allowed application screen including checkout.
+The [walkthrough](PROVIDER_DEMO.md) covers an isolated Render service and a local test binary. Both use synthetic buyers, signed test events and disposable data. The regular application keeps its existing simulator unless provider settings are supplied. A successful Google callback now returns to an allowed application screen including checkout.
 
 ## Try it locally
 

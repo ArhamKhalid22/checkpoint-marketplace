@@ -315,6 +315,13 @@ export function SellerPage() {
   )
   const action = useAction(app.retry)
   if (user === null) return <Navigate to="/signin?next=/sell" replace />
+  if (config?.providerDemo) return (
+    <div className="wrap page workspace">
+      <PageHead title="Seller onboarding" subtitle="This demo is for test buyers. Seller applications and payouts are disabled." />
+      <Link to="/store" className="button secondary">Browse the store</Link>
+    </div>
+  )
+  if (!config) return <div className="wrap page"><Loading label="Checking seller options…" /></div>
   if (params.has('batches')) return <BatchQueue />
   return (
     <div className="wrap page workspace">
@@ -485,7 +492,7 @@ export function PaymentsPage() {
     <div className="wrap page workspace">
       <PageHead
         title="Test payments"
-        subtitle={config?.providerDemo ? 'Local Stripe simulation · Only a signed test event releases the synthetic key.' : 'Delivery starts after Stripe confirms payment. Refresh to see the latest status.'}
+        subtitle={config?.providerDemo ? 'Stripe simulation · Only a signed test event releases the synthetic key.' : 'Delivery starts after Stripe confirms payment. Refresh to see the latest status.'}
       >
         <div className="work-actions">
           {(admin || role === 'finance') && (

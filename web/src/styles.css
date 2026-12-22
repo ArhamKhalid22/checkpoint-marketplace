@@ -450,3 +450,25 @@ select { width: 100%; min-height: 39px; color: var(--text); border-radius: 5px; 
 .chat-form .button { min-height: 40px; padding: 8px 11px; }
 .chat-faq-link { align-self: flex-start; margin: 0 12px 10px; color: var(--violet); font-size: 11px; text-decoration: underline; text-underline-offset: 3px; }
 @media(max-width:640px) { .chat-launcher { right: 13px; bottom: 13px; min-height: 44px; padding-inline: 13px; } .chat-panel { right: 10px; bottom: 67px; } .help-notice { flex-direction: column; gap: 3px; } }
+
+.lab-strip {
+  background: #211b32;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.lab-strip .wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding-block: 10px;
+}
+.lab-strip strong { color: var(--violet); }
+.lab-strip span { color: #d7d1e8; }
+.lab-strip a { margin-left: auto; font-weight: 650; color: var(--lime); }
+.lab-strip a:hover { text-decoration: underline; }
+@media (max-width: 860px) {
+  .lab-strip span { order: 3; width: 100%; }
+  .lab-strip { font-size: 12px; }
+}

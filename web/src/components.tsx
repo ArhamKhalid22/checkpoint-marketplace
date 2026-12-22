@@ -186,12 +186,20 @@ function Footer() {
 export function Layout() {
   const { pathname, search } = useLocation()
   const { notice, user } = useStore()
+  const hosted = useResource<{ hostedDemo?: boolean }>('/api/config').data?.hostedDemo
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   useEffect(() => {
     if (pathname === '/store' && new URLSearchParams(search).has('q')) window.scrollTo(0, 0)
   }, [pathname, search])
   return <>
     <Header />
+    {hosted && <aside className="lab-strip" aria-label="Demo information">
+      <div className="wrap">
+        <strong>Google &amp; Stripe simulation</strong>
+        <span>Use test data only. Accounts and orders reset on sleep or restart.</span>
+        {user || pathname === '/register' ? <Link to="/game/neon-divide">Try checkout →</Link> : <Link to="/register">Try Google sign-up →</Link>}
+      </div>
+    </aside>}
     <main id="main" tabIndex={-1}><Outlet key={/^\/(account|payments|sell|support|orders|checkout|wishlist|game|creator|creators|insights|merchant|seller-cases)(\/|$)/.test(pathname) ? user?.id ?? 'guest' : 'public'} /></main>
     <Footer />
     <div className="toast-area" role="status" aria-live="polite">

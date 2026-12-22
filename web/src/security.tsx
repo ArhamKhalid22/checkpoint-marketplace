@@ -137,7 +137,7 @@ export function AccountPage() {
             </button>
           )}
           <p>Two-step verification · {a.mfa ? 'Enabled' : config.mfa && !a.demo ? 'Off' : 'Unavailable'}</p>
-          {a.google && <p>{config.providerDemo ? 'Local Google sign-up simulation · synthetic identity.' : 'Google linked. To set a password, use the email reset flow when available.'}</p>}
+          {a.google && <p>{config.providerDemo ? 'Google sign-up simulation · synthetic identity.' : 'Google linked. To set a password, use the email reset flow when available.'}</p>}
           {!config.providerDemo && !a.demo && (config.mfa || (config.google && !a.google)) && (
             <form
               className="auth-form"

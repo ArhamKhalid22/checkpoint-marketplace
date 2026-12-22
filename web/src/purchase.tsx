@@ -91,7 +91,8 @@ export function SignInPage() {
   const target = ['/cart','/insights','/merchant','/seller-cases','/creators','/wishlist','/account','/support','/sell','/checkout','/payments'].includes(next ?? '') || next === '/orders' || /^\/orders\/[0-9a-f]{24}$/.test(next ?? '') ? next! : '/orders'
   const settings = useResource<Config>('/api/config')
   const config = settings.data
-  const googleState=new URLSearchParams(location.search).get('google')
+  const stateParam=new URLSearchParams(location.search).get('google')
+  const googleState=config?.providerDemo && stateParam==='mfa' ? null : stateParam
   const [factor,setFactor]=useState(false)
   const register = location.pathname === '/register'
   const [busy, setBusy] = useState(false)
@@ -129,7 +130,7 @@ export function SignInPage() {
         }}>
           <ShieldCheck size={18}/>{register ? 'Sign up with Google' : 'Sign in with Google'}{config.providerDemo ? ' · Demo' : ''}
         </button>
-        {config.providerDemo && <p className="provider-note">Offline simulation with a synthetic identity. No Google account, password or card needed.</p>}
+        {config.providerDemo && <p className="provider-note">Try a test identity for this browser. No Google account, password or card needed.</p>}
         {!config.providerDemo && <div className="demo-divider"><span />Or use email<span /></div>}
       </>}
       {sessionError && <p className="caution">The session could not be verified. You can try signing in again.</p>}
@@ -276,7 +277,7 @@ function Checkout({ owner }: { owner: string }) {
         <section className="panel payment-panel" aria-labelledby="payment-title">
           <div className="payment-title"><CreditCard size={22} /><h2 id="payment-title">Test payment</h2></div>
           {config.providerDemo ? <>
-            <p>Stripe Checkout demo · A local simulation reserves stock, then tests delivery with a signed event. No card or money is involved.</p>
+            <p>Stripe Checkout demo · We reserve stock and test delivery with a signed event. No card or money is involved.</p>
             <div className="work-actions"><Link to="/payments" className="back-link">Pending demo payments</Link></div>
           </> : config.stripe ? <><p>Stripe sandbox · {config.merchant==='seller'?'One seller per payment. Split mixed carts before continuing.':'Platform checkout.'} Use only test payment details. Orders contain synthetic keys.</p>
           <div className="work-actions">{mixed&&<Link to="/cart" className="back-link">Return to cart to keep one seller</Link>}<Link to="/payments" className="back-link">Pending payments</Link><Link to="/account" className="back-link">Verify your email</Link></div></> : <><p>Run a simulated payment. A successful test delivers a synthetic game key.</p>
