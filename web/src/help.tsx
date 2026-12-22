@@ -271,7 +271,7 @@ export function SupportChat() {
         className="chat-launcher"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        aria-label={open ? 'Close assistant' : 'Open AI shopping assistant'}
+        aria-label={open ? 'Close assistant' : 'Ask us · Open shopping assistant'}
       >
         {open ? <X size={21} /> : <Bot size={22} />}
         <span>{open ? 'Close' : 'Ask us'}</span>

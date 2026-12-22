@@ -19,7 +19,7 @@ test('search, compare, decline, purchase, and reopen the same key', async ({ pag
   await expect(page.getByText('Region mismatch')).toHaveCount(2)
   await page.screenshot({ path: testInfo.outputPath('checkout-offers.png'), fullPage: true })
 
-  await page.getByRole('button', { name: 'Add Level Cache offer for €17.33 to cart' }).click()
+  await page.getByRole('button', { name: 'Add to cart · Level Cache offer for €17.33' }).click()
   await page.getByRole('link', { name: 'Cart, 1 item' }).click()
   await expect(page.getByText('Total includes listed fees. Tax calculation is not configured for this demo.')).toBeVisible()
   await page.getByRole('link', { name: 'Continue to checkout' }).click()
@@ -27,6 +27,7 @@ test('search, compare, decline, purchase, and reopen the same key', async ({ pag
   await page.getByRole('button', { name: 'Continue with a demo account' }).click()
   await expect(page.getByRole('heading', { name: 'Checkout', exact: true })).toBeVisible()
 
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Orders', exact: true })).toBeVisible()
   await page.getByLabel('Payment scenario').selectOption('decline')
   await page.getByRole('button', { name: 'Run declined payment' }).click()
   await expect(page.getByRole('alert')).toContainText('your cart is ready', { ignoreCase: true })
@@ -80,7 +81,7 @@ test('search bilingual help articles and show the unconfigured assistant state',
   await expect(page.getByText(/refund policy and real payment\/refund process have not been configured/)).toBeVisible()
   await page.getByRole('button', { name: 'LT', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Pagalbos centras' })).toBeVisible()
-  await page.getByRole('button', { name: 'Open AI shopping assistant' }).click()
+  await page.getByRole('button', { name: 'Ask us · Open shopping assistant' }).click()
   await page.getByRole('textbox', { name: 'Message assistant' }).fill('Can I get a refund?')
   await page.getByRole('button', { name: 'Send question' }).click()
   await expect(page.getByText('AI replies are not configured yet.', { exact: false })).toBeVisible()
@@ -97,7 +98,7 @@ test('catalog price follows its activation region into offers and checkout', asy
   }
 
   await expect(page.getByText('Your cart is set to Europe.', { exact: false })).toBeVisible()
-  await page.getByRole('button', { name: 'Switch to United Kingdom and add Loot Station offer for €16.99 to cart' }).click()
+  await page.getByRole('button', { name: 'Switch region and add Loot Station offer for €16.99 to cart in United Kingdom' }).click()
   await page.getByRole('link', { name: 'Cart, 1 item' }).click()
   await expect(page.getByText('Activating in United Kingdom')).toBeVisible()
   await page.getByRole('link', { name: 'Continue to checkout' }).click()

@@ -6,7 +6,9 @@ Local verification on December 19, 2026 used PostgreSQL 18.7, the production Vit
 
 The previously published revision passed 29 Go race tests, 4 frontend unit tests and 12 browser journeys. The final review found a static feature strip alongside the three database-backed home blocks. Migration 011 now stores the strip independently. A Go test edits its title and order, and a browser test simulates an outage and recovers just that section. The revised 13 browser journeys, frontend unit suite, schema upgrade and feature test passed locally.
 
-A separate local scan used axe-core 4.10.3 at 390 and 1366 pixels on Home, Store, Neon Divide, sign-in, Help and the empty cart. No automated WCAG 2.0 or 2.1 A/AA rule violations or horizontal overflow were reported in those views. Manual assistive-technology testing and real network measurements remain separate work.
+A follow-up scan with axe-core 4.14.1 caught accessible names that omitted the visible labels for the shopping assistant, Orders and cart actions. Those controls now use the visible wording first, with seller, total and destination region where relevant. Playwright checks both cart actions, the assistant and the signed-in header.
+
+On the revised production build, a local scan of 11 states at both 390 and 1366 pixels reported no horizontal overflow or automated WCAG 2.0 and 2.1 A/AA violations. It covered Home, Store, European and UK offers, sign-in, registration, Help, empty cart, signed-in orders, checkout and receipt. Automated checks cannot replace manual assistive-technology testing.
 
 A restore drill created an isolated PostgreSQL 18 cluster with fresh inventory and MFA keys. A demo buyer completed checkout. After a clean shutdown the cluster was copied, restored into a separate directory and restarted with the same keys. The original session retrieved the same receipt and key. No hosted database or production credentials were used.
 

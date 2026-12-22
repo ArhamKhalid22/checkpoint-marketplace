@@ -38,8 +38,8 @@ function OfferRow({ offer, region, lowest }: { offer: Offer; region: Region; low
       ? <Link className="button secondary" to="/cart" onClick={useOfferRegion}><Check size={17} /> {switchRegion ? 'Switch region and view cart' : 'View cart'}</Link>
       : <button className={`button ${lowest ? 'primary' : 'secondary'}`} disabled={!eligible || !offer.stock}
           aria-label={switchRegion
-            ? `Switch to ${regionNames[region]} and add ${offer.seller} offer for ${money(offer.totalCents)} to cart`
-            : `Add ${offer.seller} offer for ${money(offer.totalCents)} to cart`}
+            ? `Switch region and add ${offer.seller} offer for ${money(offer.totalCents)} to cart in ${regionNames[region]}`
+            : `Add to cart · ${offer.seller} offer for ${money(offer.totalCents)}`}
           onClick={() => { useOfferRegion(); add(offer.id) }}><ShoppingBag size={17} /> {switchRegion ? 'Switch region and add' : 'Add to cart'}</button>}
   </article>
 }

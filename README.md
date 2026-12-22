@@ -10,6 +10,8 @@ The assistant answers from the bilingual FAQ and current regional catalog withou
 
 **Start with Neon Divide.** The cheapest list price is €15.99, but that seller’s fee takes its total to €20.19. The lowest total that activates in Europe is €17.33. Add it to the cart and use an individual demo account to see a declined payment, retry and key delivery.
 
+[Verification report](docs/TEST_REPORT.md) · [Architecture](docs/ARCHITECTURE.md) · [Design decisions](docs/DECISION_LOG.md) · [API contract](docs/openapi.yaml)
+
 ## Run locally
 
 ```sh
