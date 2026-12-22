@@ -92,7 +92,8 @@ export function SignInPage() {
   const settings = useResource<Config>('/api/config')
   const config = settings.data
   const stateParam=new URLSearchParams(location.search).get('google')
-  const googleState=config?.providerDemo && stateParam==='mfa' ? null : stateParam
+  const googleOnly = config?.providerDemo || config?.hostedLab
+  const googleState=googleOnly && stateParam==='mfa' ? null : stateParam
   const [factor,setFactor]=useState(false)
   const register = location.pathname === '/register'
   const [busy, setBusy] = useState(false)
@@ -131,11 +132,14 @@ export function SignInPage() {
           <ShieldCheck size={18}/>{register ? 'Sign up with Google' : 'Sign in with Google'}{config.providerDemo ? ' · Demo' : ''}
         </button>
         {config.providerDemo && <p className="provider-note">Try a test identity for this browser. No Google account, password or card needed.</p>}
-        {!config.providerDemo && <div className="demo-divider"><span />Or use email<span /></div>}
+        {config.hostedLab && !config.providerDemo && <p className="provider-note">Google will share your verified email address and account ID. The lab stores them until it sleeps or restarts. Use a test account.</p>}
+        {!googleOnly && <div className="demo-divider"><span />Or use email<span /></div>}
       </>}
       {sessionError && <p className="caution">The session could not be verified. You can try signing in again.</p>}
-      {config?.providerDemo && googleState !== 'mfa' ?
-        <>{googleState === 'failed' && <Problem>Sign-in canceled or expired. No account was opened.</Problem>}
+      {config?.hostedLab && !config.google && <p className="caution">Google sign-in is awaiting setup. <Link to="/setup">Check provider status</Link></p>}
+      {googleOnly ?
+        <>{googleState === 'failed' && <Problem>{config?.providerDemo ? 'Sign-in canceled or expired. No account was opened.' : 'Google sign-in could not be completed. Retry or check the provider settings.'}</Problem>}
+          {googleState === 'link' && <Problem>This email is linked to a different identity. Use the original Google account.</Problem>}
           {error && <Problem>{error}</Problem>}</> :
         <form className="auth-form" onSubmit={submit} key={location.pathname}>
         {googleState==='failed' && <Problem>Google sign-in expired or failed. Try again.</Problem>}
@@ -151,7 +155,7 @@ export function SignInPage() {
       <p className="auth-switch">{register ? 'Already have an account?' : 'New to Checkpoint?'}{' '}
         <Link to={`${register ? '/signin' : '/register'}${location.search}`} onClick={() => setError('')}>{register ? 'Sign in' : 'Create an account'}</Link>
       </p>
-      {!config?.providerDemo && <><div className="demo-divider"><span />Reviewer access<span /></div>
+      {!googleOnly && <><div className="demo-divider"><span />Reviewer access<span /></div>
       <button className="button secondary full" disabled={busy} onClick={() => void signIn('demo', {})}><FlaskConical size={17} /> Continue with a demo account</button></>}
     </div>
   </div>
@@ -215,7 +219,7 @@ function Checkout({ owner }: { owner: string }) {
 
   const state = price?.key === key ? price : undefined
   const quote = state?.quote
-  const buttonTitle = config?.providerDemo ? 'Continue to Stripe demo' : config?.stripe ? 'Continue to Stripe sandbox' : payment === 'decline' ? 'Run declined payment' : quote ? `Pay ${money(quote.cart.totalCents)} in demo` : 'Pay in demo'
+  const buttonTitle = config?.providerDemo ? 'Continue to Stripe demo' : config?.stripe ? 'Continue to Stripe test checkout' : payment === 'decline' ? 'Run declined payment' : quote ? `Pay ${money(quote.cart.totalCents)} in demo` : 'Pay in demo'
   async function pay() {
     if (inFlight.current || (!quote && !recovery)) return
     if (config?.stripe && quote) {
@@ -280,7 +284,7 @@ function Checkout({ owner }: { owner: string }) {
             <p>Stripe Checkout demo · We reserve stock and test delivery with a signed event. No card or money is involved.</p>
             <div className="work-actions"><Link to="/payments" className="back-link">Pending demo payments</Link></div>
           </> : config.stripe ? <><p>Stripe sandbox · {config.merchant==='seller'?'One seller per payment. Split mixed carts before continuing.':'Platform checkout.'} Use only test payment details. Orders contain synthetic keys.</p>
-          <div className="work-actions">{mixed&&<Link to="/cart" className="back-link">Return to cart to keep one seller</Link>}<Link to="/payments" className="back-link">Pending payments</Link><Link to="/account" className="back-link">Verify your email</Link></div></> : <><p>Run a simulated payment. A successful test delivers a synthetic game key.</p>
+          <div className="work-actions">{mixed&&<Link to="/cart" className="back-link">Return to cart to keep one seller</Link>}<Link to="/payments" className="back-link">Pending payments</Link>{!config.hostedLab && <Link to="/account" className="back-link">Verify your email</Link>}</div></> : <><p>Run a simulated payment. A successful test delivers a synthetic game key.</p>
           <label>Payment scenario<select value={payment} onChange={event => {
             setPayment(event.target.value as Payment)
             if (!stale) setFailure(undefined)

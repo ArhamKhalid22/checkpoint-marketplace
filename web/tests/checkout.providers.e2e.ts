@@ -155,3 +155,21 @@ test('country evidence, local catalog answers and private ticket reply', async (
   await page.reload()
   await expect(page.locator('.thread-message')).toHaveCount(2)
 })
+
+test('provider status separates simulation from configured providers and exposes no secret forms', async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/setup')
+  await expect(page.getByText('Simulation · Google setup pending')).toBeVisible()
+  await expect(page.getByText('Simulation · Stripe setup pending')).toBeVisible()
+  await expect(
+    page.getByText(new URL('/api/auth/google/callback', baseURL).href, { exact: true }),
+  ).toBeVisible()
+  await expect(page.getByText(new URL('/api/stripe/webhook', baseURL).href, { exact: true })).toBeVisible()
+  await expect(page.locator('.provider-setup input')).toHaveCount(0)
+  await page.getByText('8 Stripe events to select').click()
+  await expect(page.locator('.provider-setup li')).toHaveCount(8)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})

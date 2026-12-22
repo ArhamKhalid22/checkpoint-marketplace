@@ -20,8 +20,23 @@ jobs:
           curl -fsS --retry 20 --retry-delay 2 --retry-all-errors "$url/healthz" | jq -e '.status == "ok"'
           curl -fsS -H "Host: $host" "$url/api/config" | jq -e '.providerDemo and .google and .stripe and .hostedDemo'
           curl -fsS -H "Host: $host" "$url/register" | grep -q '/assets/index-'
+      - name: Verify that adding provider settings switches to the independent OAuth and Stripe binary
+        run: |
+          set -euo pipefail
+          host=checkpoint-marketplace-lab.onrender.com
+          docker run --detach --name provider-lab -p 127.0.0.1:18198:10000 \
+            -e RENDER_EXTERNAL_URL="https://$host" -e RENDER_GIT_COMMIT="$GITHUB_SHA" \
+            -e GOOGLE_CLIENT_ID=123-fixture.apps.googleusercontent.com -e GOOGLE_CLIENT_SECRET=client-fixture \
+            -e STRIPE_TEST_KEY=sk_test_fixture -e STRIPE_WEBHOOK_SECRET=whsec_fixture checkpoint-showcase
+          url=http://127.0.0.1:18198
+          curl -fsS --retry 20 --retry-delay 2 --retry-all-errors "$url/healthz" | jq -e '.status == "ok"'
+          curl -fsS -H "Host: $host" "$url/api/config" | jq -e '.hostedLab and (.providerDemo | not) and .googleMode == "oauth" and .stripeMode == "test"'
+          curl -fsS -H "Host: $host" -H "Origin: https://$host" -H "Content-Type: application/json" \
+            -d '{}' "$url/api/auth/google" | jq -e '.url | startswith("https://accounts.google.com/o/oauth2/v2/auth?")'
+          test "$(curl -sS -H "Host: $host" -H "Content-Type: application/json" -d '{}' -o /dev/null -w '%{http_code}' "$url/api/stripe/webhook")" = 400
+          test "$(curl -sS -H "Host: $host" -o /dev/null -w '%{http_code}' "$url/preview/pay/fixture")" = 404
       - if: failure()
-        run: docker logs showcase
+        run: docker logs showcase && docker logs provider-lab
   verify:
     runs-on: ubuntu-latest
     services:

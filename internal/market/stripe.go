@@ -155,6 +155,9 @@ func (s *Server) createCheckout(w http.ResponseWriter, r *http.Request) error {
 	}
 	id := fmt.Sprintf("%x", hashText("checkout:"+actor.ID+":"+q.Nonce))[:32]
 	v := url.Values{"mode": {"payment"}, "client_reference_id": {id}, "success_url": {c.Origin + "/payments?review=" + id}, "cancel_url": {c.Origin + "/payments"}}
+	if c.HostedLab {
+		v.Set("payment_method_types[0]", "card")
+	}
 	for i, line := range basket.Lines {
 		prefix := fmt.Sprintf("line_items[%d]", i)
 		v.Set(prefix+"[quantity]", "1")

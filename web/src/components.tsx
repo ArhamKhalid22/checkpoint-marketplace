@@ -186,18 +186,19 @@ function Footer() {
 export function Layout() {
   const { pathname, search } = useLocation()
   const { notice, user } = useStore()
-  const hosted = useResource<{ hostedDemo?: boolean }>('/api/config').data?.hostedDemo
+  const lab = useResource<import('./security').Config>('/api/config').data
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   useEffect(() => {
     if (pathname === '/store' && new URLSearchParams(search).has('q')) window.scrollTo(0, 0)
   }, [pathname, search])
   return <>
     <Header />
-    {hosted && <aside className="lab-strip" aria-label="Demo information">
+    {lab?.hostedLab && <aside className="lab-strip" aria-label="Demo information">
       <div className="wrap">
-        <strong>Google &amp; Stripe simulation</strong>
-        <span>Use test data only. Accounts and orders reset on sleep or restart.</span>
-        {user || pathname === '/register' ? <Link to="/game/neon-divide">Try checkout →</Link> : <Link to="/register">Try Google sign-up →</Link>}
+        <strong>{lab.providerDemo ? 'Google & Stripe simulation' : (lab.google ? 'Google sign-in' : 'Google setup pending') + (lab.stripe ? ' · Stripe test mode' : ' · Simulated payment')}</strong>
+        <span>Test data only. Accounts and orders reset on sleep or restart.</span>
+        {pathname !== '/setup' && <Link to="/setup">Provider status</Link>}
+        {lab.google && (user || pathname === '/register' ? <Link to="/game/neon-divide">Try checkout →</Link> : <Link to="/register">Try Google sign-up →</Link>)}
       </div>
     </aside>}
     <main id="main" tabIndex={-1}><Outlet key={/^\/(account|payments|sell|support|orders|checkout|wishlist|game|creator|creators|insights|merchant|seller-cases)(\/|$)/.test(pathname) ? user?.id ?? 'guest' : 'public'} /></main>

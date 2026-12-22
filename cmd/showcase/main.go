@@ -1,6 +1,4 @@
-//go:build showcase
-
-// An independent, disposable demo service with no provider credentials.
+// Two separately compiled lab executables share only the HTTP lifecycle.
 package main
 
 import (
@@ -15,12 +13,16 @@ import (
 	"strconv"
 	"syscall"
 	"time"
-
-	"checkpoint/internal/market"
 )
 
+type labHandler interface {
+	http.Handler
+	Monitor(context.Context)
+	Close() error
+}
+
 func run() error {
-	for _, name := range []string{"DATABASE_URL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "STRIPE_TEST_KEY", "STRIPE_WEBHOOK_SECRET", "OPENAI_API_KEY", "RESEND_API_KEY"} {
+	for _, name := range []string{"DATABASE_URL", "OPENAI_API_KEY", "RESEND_API_KEY"} {
 		if os.Getenv(name) != "" {
 			return fmt.Errorf("remove %s from the isolated demo", name)
 		}
@@ -36,7 +38,7 @@ func run() error {
 	defer cancel()
 	startup, stop := context.WithTimeout(ctx, 60*time.Second)
 	defer stop()
-	preview, e := market.NewShowcase(startup, os.Args[1], os.Getenv("RENDER_EXTERNAL_URL"), "/app/public", os.Getenv("RENDER_GIT_COMMIT"))
+	preview, e := newLab(startup, os.Args[1], os.Getenv("RENDER_EXTERNAL_URL"), "/app/public", os.Getenv("RENDER_GIT_COMMIT"))
 	if e != nil {
 		return e
 	}
@@ -51,7 +53,7 @@ func run() error {
 		defer stop()
 		server.Shutdown(shutdown)
 	}()
-	slog.Info("Checkpoint showcase ready", "port", port, "revision", os.Getenv("RENDER_GIT_COMMIT"))
+	slog.Info("Checkpoint lab ready", "port", port, "revision", os.Getenv("RENDER_GIT_COMMIT"))
 	if e = server.ListenAndServe(); errors.Is(e, http.ErrServerClosed) {
 		return nil
 	}

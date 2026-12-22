@@ -1,0 +1,137 @@
+.provider-setup {
+  max-width: 1060px;
+}
+.setup-intro {
+  max-width: 720px;
+  margin-block: 10px 24px;
+}
+.setup-intro > span {
+  font-size: 12px;
+  color: var(--lime);
+  letter-spacing: 0.12em;
+  font-weight: 750;
+}
+.setup-intro h1 {
+  font-size: clamp(32px, 5vw, 52px);
+  margin-block: 10px;
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+}
+.provider-setup p {
+  line-height: 1.6;
+  color: #cec7dd;
+  margin: 12px 0;
+}
+.setup-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.provider-setup section {
+  background: var(--surface);
+  border-radius: 18px;
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid var(--line);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.setup-grid section {
+  display: flex;
+  flex-direction: column;
+}
+.setup-title,
+.setup-next,
+.setup-links,
+.setup-value button,
+.setup-links a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.setup-title svg {
+  color: var(--violet);
+}
+.provider-setup h2 {
+  font-size: 22px;
+  margin: 0;
+  letter-spacing: -0.025em;
+}
+.setup-grid strong {
+  font-size: 14px;
+  margin-top: 10px;
+}
+.setup-pending {
+  color: var(--warning);
+}
+.setup-configured,
+.setup-value span {
+  color: var(--lime);
+}
+.setup-value {
+  margin: 6px 0 12px;
+}
+.setup-value > div {
+  background: #110e1b;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  margin-top: 7px;
+  padding: 12px;
+  gap: 10px;
+  justify-content: space-between;
+}
+.setup-value button {
+  flex-shrink: 0;
+  padding: 8px;
+  background: var(--surface-3);
+  font-size: 13px;
+  border-radius: 6px;
+  color: var(--text);
+}
+.provider-setup code {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #e4d7ff;
+  overflow-wrap: anywhere;
+}
+.setup-links {
+  margin-top: auto;
+  padding-top: 14px;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.setup-links a,
+.provider-setup summary {
+  color: var(--violet);
+  font-weight: 650;
+  font-size: 14px;
+  cursor: pointer;
+}
+.setup-links a:hover,
+.provider-setup summary:hover {
+  text-decoration: underline;
+}
+.setup-next {
+  margin-top: 18px;
+  justify-content: space-between;
+  gap: 24px;
+}
+.setup-next .button {
+  flex-shrink: 0;
+}
+@media (max-width: 760px) {
+  .setup-grid {
+    grid-template-columns: 1fr;
+  }
+  .setup-next {
+    display: block;
+  }
+  .setup-next .button {
+    margin-top: 8px;
+  }
+  .setup-value > div {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

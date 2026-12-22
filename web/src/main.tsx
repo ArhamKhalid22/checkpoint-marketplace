@@ -1,3 +1,4 @@
+import { ProviderSetup } from './providerSetup'
 import {Creators} from './creators'
 import {SellerCases} from './cases'
 import {AdminDesk,MerchantDesk} from './desks'
@@ -33,6 +34,7 @@ createRoot(document.getElementById('root')!).render(
         <Route path="cart" element={<CartPage />} />
         <Route path="checkout" element={<CheckoutPage />} />
         <Route path="signin" element={<SignInPage />} />
+        <Route path="setup" element={<ProviderSetup />} />
         <Route path="register" element={<SignInPage />} />
         <Route path="orders" element={<OrdersPage />} />
         <Route path="orders/:id" element={<OrderPage />} />

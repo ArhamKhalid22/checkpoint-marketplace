@@ -1,5 +1,5 @@
 import { Protection } from './cases'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { CircleHelp, Globe2, ShieldCheck, Store, CreditCard } from 'lucide-react'
 import { PageHead, Problem, Loading } from './components'
@@ -327,7 +327,7 @@ export function SellerPage() {
   )
   const action = useAction(app.retry)
   if (user === null) return <Navigate to="/signin?next=/sell" replace />
-  if (config?.providerDemo) return (
+  if (config?.providerDemo || config?.hostedLab) return (
     <div className="wrap page workspace">
       <PageHead title="Seller onboarding" subtitle="This demo is for test buyers. Seller applications and payouts are disabled." />
       <Link to="/store" className="button secondary">Browse the store</Link>
@@ -492,6 +492,20 @@ export function PaymentsPage() {
     user ? '/api/payments' + (finance ? '?scope=finance' : '') : null,
   )
   const action = useAction(result.retry)
+  // The return URL is only a hint. Fulfillment still requires a verified webhook.
+  const review = params.get('review')
+  const waiting = !finance && config?.stripeMode === 'test' && !!review &&
+    result.data?.items.some((item) => item.id === review && item.status === 'pending')
+  const attempts = useRef(0)
+  useEffect(() => { attempts.current = 0 }, [review])
+  useEffect(() => {
+    if (!waiting || attempts.current >= 8) return
+    const handle = window.setTimeout(() => {
+      attempts.current++
+      result.retry()
+    }, 2500)
+    return () => window.clearTimeout(handle)
+  }, [waiting, result.retry])
   const confirmed = result.data?.items.find((i) => i.status === 'paid' && i.cart === cartId?.replaceAll('-', ''))
   const currentCart = result.data?.items.filter(i => i.cart === cartId?.replaceAll('-', '')) ?? []
   const latest = currentCart.find(i => i.status === 'pending') ?? currentCart[0]
@@ -519,6 +533,7 @@ export function PaymentsPage() {
       </PageHead>
       {action.feedback}
       {result.error && <Problem>{result.error}</Problem>}
+      {waiting && <p role="status">{attempts.current < 8 ? 'Waiting for Stripe confirmation. The status will refresh automatically.' : 'Confirmation is still pending. Refresh later before starting another checkout.'}</p>}
       {result.data?.items.length === 0 && <p>No Stripe test payments yet.</p>}
       {result.data?.items.map((i) => (
         <section className="panel work-card" key={i.id}>

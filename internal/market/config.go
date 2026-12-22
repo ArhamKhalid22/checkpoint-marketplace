@@ -18,6 +18,7 @@ import (
 )
 
 type Services struct {
+	HostedLab                                                                            bool
 	Revision                                                                             string
 	Merchant                                                                             string
 	Origin, VaultKey, MFAKey, GoogleID, GoogleSecret, ResendKey, MailFrom                string
@@ -61,7 +62,14 @@ func (c Services) validate(secure bool) error {
 
 func (s *Server) capabilities(w http.ResponseWriter, r *http.Request) error {
 	c := s.services
-	writeJSON(w, 200, map[string]any{"email": c.ResendKey != "", "google": c.GoogleID != "", "mfa": s.mfaVault != nil, "stripe": c.StripeKey != "", "ai": s.openAIAPIKey != "" && s.openAIModel != "", "country": "LT", "merchant": c.Merchant, "supportEmail": c.SupportEmail, "legalName": c.LegalName, "registration": c.CompanyNumber, "address": c.Address, "vat": c.VATNumber})
+	googleMode, stripeMode := "off", "off"
+	if c.GoogleID != "" {
+		googleMode = "oauth"
+	}
+	if c.StripeKey != "" {
+		stripeMode = "test"
+	}
+	writeJSON(w, 200, map[string]any{"hostedLab": c.HostedLab, "googleMode": googleMode, "stripeMode": stripeMode, "email": c.ResendKey != "", "google": c.GoogleID != "", "mfa": s.mfaVault != nil, "stripe": c.StripeKey != "", "ai": s.openAIAPIKey != "" && s.openAIModel != "", "country": "LT", "merchant": c.Merchant, "supportEmail": c.SupportEmail, "legalName": c.LegalName, "registration": c.CompanyNumber, "address": c.Address, "vat": c.VATNumber})
 	return nil
 }
 

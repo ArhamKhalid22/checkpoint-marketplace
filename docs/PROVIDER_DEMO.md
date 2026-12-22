@@ -1,6 +1,8 @@
 # Google sign-up and Stripe Checkout demonstration
 
-The separate lab runs two simulations with a fictional buyer and a disposable inventory. It exercises the real app's sign-in, reservation, payment validation, order and delivery routines. No Google account, Stripe session, payment card or real key is involved. The original internship deployment stays on `main`.
+[Connect real Google sign-up and Stripe test checkout](CONNECT_PROVIDERS.md) · [See the current mode](https://checkpoint-marketplace-lab.onrender.com/setup)
+
+With all four provider settings empty, the separate lab runs two simulations with a fictional buyer and a disposable inventory. It exercises the real app's sign-in, reservation, payment validation, order and delivery routines. No Google account, Stripe session, payment card or real key is involved. The original internship deployment stays on `main`.
 
 [Watch the 34-second walkthrough](https://raw.githubusercontent.com/ArhamKhalid22/checkpoint-marketplace/codex/marketplace-lab/docs/Google-Stripe-Demo.mp4) · 1.3 MB · no audio
 
@@ -10,9 +12,9 @@ The recording follows one synthetic buyer from the Neon Divide offer list to reg
 
 [Start at Google sign-up](https://checkpoint-marketplace-lab.onrender.com/register) or [compare Neon Divide offers](https://checkpoint-marketplace-lab.onrender.com/game/neon-divide). Continue to checkout, use the test buyer, and pick a simulated outcome. [Payment history](https://checkpoint-marketplace-lab.onrender.com/payments) reopens a pending checkout. To try the support workflow, select the issue link on your receipt. The request form waits for the account and order list so a slow response cannot silently drop the order reference. Refund, activation and dispute topics require a related order.
 
-Use `codex/marketplace-lab`, Dockerfile path `./Dockerfile.demo`, repository root, health path `/healthz` and a single free instance. Leave credentials and database settings empty. The standalone `showcase` build reads its own `RENDER_EXTERNAL_URL`, `PORT` and `RENDER_GIT_COMMIT`. Leave the internship Blueprint and its database unchanged.
+Use `codex/marketplace-lab`, Dockerfile path `./Dockerfile.demo`, repository root, health path `/healthz` and a single free instance. For this simulation leave credentials and database settings empty. With credentials the container starts a separate executable. The steps and synthetic identities below apply only to simulation mode. The standalone `showcase` build reads its own `RENDER_EXTERNAL_URL`, `PORT` and `RENDER_GIT_COMMIT`. Leave the internship Blueprint and its database unchanged.
 
-The container creates a private PostgreSQL cluster on a Unix socket without a TCP listener. The application connects as a non-superuser. A new process starts with new keys and demo data. Accounts, tickets, reservations and orders disappear on sleep, restart or redeploy. An expiry job releases abandoned reservations after 15 minutes on its next one-minute pass. Free services share the workspace's [free hours](https://render.com/docs/free).
+The container creates a private PostgreSQL cluster on a Unix socket without a TCP listener. The application connects as a non-superuser. A new process starts with new keys and demo data. Accounts, tickets, reservations and orders disappear on sleep, restart or redeploy. In simulation mode an expiry job releases abandoned reservations after 15 minutes on its next one-minute pass. Free services share the workspace's [free hours](https://render.com/docs/free).
 
 Use test data only. Anyone sharing a browser session can reopen the same synthetic identity after sign-out. Use a private window for a different buyer and close it when finished. Public registration by password, account recovery, seller applications, direct checkout completion and external payment events are disabled in this service.
 

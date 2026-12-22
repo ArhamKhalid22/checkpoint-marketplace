@@ -5,6 +5,8 @@ umask 077
 work="$(mktemp -d /tmp/checkpoint-demo.XXXXXXXX)"
 export PGDATA="$work/db" PGHOST="$work" PGUSER=postgres
 unset PGDATABASE PGSERVICE PGPASSWORD PGPORT
+(
+unset GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET STRIPE_TEST_KEY STRIPE_WEBHOOK_SECRET
 initdb --no-sync --auth-local=trust --auth-host=reject --encoding=UTF8 --locale=C -U postgres -D "$PGDATA" >/dev/null
 cat >> "$PGDATA/postgresql.conf" <<EOF
 listen_addresses = ''
@@ -23,4 +25,9 @@ EOF
 pg_ctl -D "$PGDATA" -s -w -t 25 start
 createuser --no-createdb --no-superuser --no-createrole checkpoint
 createdb --owner=checkpoint checkpoint_demo
+)
+# A configuration error cannot redirect a buyer into a simulated login or payment.
+if [ -n "${GOOGLE_CLIENT_ID:-}${GOOGLE_CLIENT_SECRET:-}${STRIPE_TEST_KEY:-}${STRIPE_WEBHOOK_SECRET:-}" ]; then
+  exec /app/providers "$work"
+fi
 exec /app/showcase "$work"

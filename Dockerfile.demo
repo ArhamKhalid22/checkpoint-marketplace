@@ -13,7 +13,11 @@ COPY cmd/ cmd/
 COPY internal/ internal/
 RUN CGO_ENABLED=0 go build -tags showcase -trimpath -ldflags="-s -w" -o /showcase ./cmd/showcase
 
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /providers ./cmd/showcase
+
 FROM postgres:18-alpine
+RUN apk add --no-cache ca-certificates
+COPY --from=backend /providers /app/providers
 COPY --from=backend /showcase /app/showcase
 COPY --from=frontend /src/dist /app/public
 COPY scripts/start-showcase.sh /app/start-showcase.sh

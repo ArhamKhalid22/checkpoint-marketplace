@@ -1,5 +1,7 @@
 # Operating the Checkpoint demo
 
+For the advanced Render service use [the four provider settings](CONNECT_PROVIDERS.md). The normal standalone service below supports a persistent database and additional operator roles.
+
 The default path uses local FAQ and catalog search, a payment simulator and synthetic keys. Keep real customer, payment and supplier information out of this deployment. A green test run verifies application logic against PostgreSQL and provider fixtures. It does not establish a working external provider account.
 
 ## Review without signing up for a provider

@@ -305,7 +305,17 @@ paths:
       operationId: publicConfig
       summary: Get provider flags and published business details
       responses:
-        "200": { description: Result returned }
+        "200":
+          description: Configuration flags only. Provider account connectivity requires a separate test.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  hostedLab: { type: boolean }
+                  googleMode: { type: string, enum: [oauth, simulation, "off"] }
+                  stripeMode: { type: string, enum: [test, simulation, "off"] }
+                  providerDemo: { type: boolean }
         default: { $ref: "#/components/responses/Error" }
   /api/help:
     get:

@@ -20,7 +20,6 @@ import (
 	"net/url"
 	"os"
 	"path"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -83,11 +82,11 @@ func previewSecret() string {
 // NewShowcase accepts only the private socket directory created by the demo
 // container. There is deliberately no connection URL or provider key setting.
 func NewShowcase(ctx context.Context, socket, origin, assets, revision string) (*previewProviders, error) {
-	if !regexp.MustCompile(`^/tmp/checkpoint-demo[.][a-zA-Z0-9]{8}$`).MatchString(socket) ||
-		!regexp.MustCompile(`^https://[a-z0-9][a-z0-9-]*[.]onrender[.]com$`).MatchString(origin) {
-		return nil, fmt.Errorf("demo needs an isolated database socket and its Render HTTPS origin")
+	db, e := labDatabase(socket, origin)
+	if e != nil {
+		return nil, e
 	}
-	return openSimulation(ctx, "postgresql://checkpoint@/checkpoint_demo?sslmode=disable&host="+url.QueryEscape(socket), origin, assets, revision)
+	return openSimulation(ctx, db, origin, assets, revision)
 }
 
 type simulatedTransport func(*http.Request) string
@@ -246,6 +245,9 @@ func (p *previewProviders) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				flags["providerDemo"] = true
+				flags["googleMode"] = "simulation"
+				flags["stripeMode"] = "simulation"
+				flags["hostedLab"] = p.s.secureCookies
 				flags["hostedDemo"] = p.s.secureCookies
 				data = []byte(previewJSON(flags))
 			case "/api/auth/google":

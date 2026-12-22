@@ -9,6 +9,9 @@ import './workspace.css'
 export interface Config {
   email: boolean
   providerDemo?: boolean
+  hostedLab?: boolean
+  googleMode?: 'simulation' | 'off' | 'oauth'
+  stripeMode?: 'simulation' | 'off' | 'test'
   google: boolean
   mfa: boolean
   stripe: boolean
@@ -137,8 +140,8 @@ export function AccountPage() {
             </button>
           )}
           <p>Two-step verification · {a.mfa ? 'Enabled' : config.mfa && !a.demo ? 'Off' : 'Unavailable'}</p>
-          {a.google && <p>{config.providerDemo ? 'Google sign-up simulation · synthetic identity.' : 'Google linked. To set a password, use the email reset flow when available.'}</p>}
-          {!config.providerDemo && !a.demo && (config.mfa || (config.google && !a.google)) && (
+          {a.google && <p>{config.providerDemo ? 'Google sign-up simulation · synthetic identity.' : config.hostedLab ? 'Signed in with Google. Manage two-step verification in your Google account.' : 'Google linked. To set a password, use the email reset flow when available.'}</p>}
+          {!config.providerDemo && !config.hostedLab && !a.demo && (config.mfa || (config.google && !a.google)) && (
             <form
               className="auth-form"
               onSubmit={(e) => {

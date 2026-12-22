@@ -4,6 +4,10 @@
 
 This branch adds experimental workflows to the assignment. It keeps the original simulator, identity controls, stock allocation and receipt recovery. No provider, privileged user, verified profile, seller outcome, order or observation history is provisioned for these workflows.
 
+## Google OAuth and Stripe test mode
+
+[Enable the providers](CONNECT_PROVIDERS.md) and [check the current configuration](https://checkpoint-marketplace-lab.onrender.com/setup). The lab selects a separate executable for configured providers. Only a verified Google buyer can complete a Stripe test checkout in that environment.
+
 ## Try the Google and Stripe simulations
 
 The [walkthrough](PROVIDER_DEMO.md) covers an isolated Render service and a local test binary. Both use synthetic buyers, signed test events and disposable data. The regular application keeps its existing simulator unless provider settings are supplied. A successful Google callback now returns to an allowed application screen including checkout.

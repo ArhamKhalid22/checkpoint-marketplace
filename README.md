@@ -2,7 +2,7 @@
 
 > **Marketplace lab** · [Open the advanced demo](https://checkpoint-marketplace-lab.onrender.com/) · [What changed and how to try it](docs/ADVANCED.md) · [Stable internship source](https://github.com/ArhamKhalid22/checkpoint-marketplace/tree/70a1d2f)
 >
-> [Watch the 34-second demo](https://raw.githubusercontent.com/ArhamKhalid22/checkpoint-marketplace/codex/marketplace-lab/docs/Google-Stripe-Demo.mp4) · [Try Google sign-up and Stripe checkout](docs/PROVIDER_DEMO.md). The dedicated lab simulates both providers using fictional accounts and signed test events. No card or Google credentials are requested.
+> [Watch the 34-second demo](https://raw.githubusercontent.com/ArhamKhalid22/checkpoint-marketplace/codex/marketplace-lab/docs/Google-Stripe-Demo.mp4) · [Try Google sign-up and Stripe checkout](docs/PROVIDER_DEMO.md). [Connect Google OAuth and Stripe test mode](docs/CONNECT_PROVIDERS.md) · [Check provider status](https://checkpoint-marketplace-lab.onrender.com/setup). With no credentials the lab runs an isolated simulation. The provider executable uses Google OAuth and Stripe-hosted test checkout when configured.
 >
 > Run this branch locally for price history, wishlist alerts, purchase requests, explainable rankings, dispute evidence, seller analytics, bounded repricing, creator storefronts and operations metrics. The original internship demo runs the reviewed assignment on main. The separate lab uses its own disposable data.
 

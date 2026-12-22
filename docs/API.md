@@ -33,7 +33,7 @@ The browser and API share an origin. Send JSON objects on POST requests. Authent
 | `GET /api/home/trending`, `GET /api/home/deals` | Independent collections. Optional `region`. |
 | `GET /api/products` | Supports `q`, `platform`, `region`, `max`, `sort` and `deals=1`. Priced cards include the activation region of that offer. |
 | `GET /api/products/{slug}` | Product and all offers, including stock and fee breakdowns. |
-| `GET /api/config` and `GET /api/help?language=lt` | Public flags and contact fields, or approved help articles in `en` or `lt`. |
+| `GET /api/config` and `GET /api/help?language=lt` | Public settings include `googleMode` (oauth, simulation or off), `stripeMode` (test, simulation or off), `hostedLab` and contact fields. The help route serves approved articles in `en` or `lt`. |
 | `POST /api/support/assistant` | `{ "message": "Neon Divide", "language": "en", "region": "EU", "local": true }` returns `answer` and `source`. Send 2–500 characters. Omitting `local` requests the optional AI matcher and returns 503 when disabled. |
 | `POST /api/compatibility` | Supply `offer`, `country`, `account` and `platform`. The two countries are independent ISO codes. Result includes `status` and `message`. |
 | `POST /api/cart` | `{ "offerIds": ["neon-divide-cache"], "region": "EU" }`. Recomputes totals with live availability. |
