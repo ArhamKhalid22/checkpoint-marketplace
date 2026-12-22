@@ -1,12 +1,13 @@
+import { PriceWatch, Ranking, useRanking } from './watch'
 import { Compatibility } from './operations'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, ChevronDown, CircleAlert, Globe2, KeyRound, ShieldCheck, ShoppingBag, Zap } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Breadcrumb, Empty, Loading, OfferJump, PlatformIcon, Problem } from './components'
 import { catalogLink, compatible, money, offerOptions, parseRegion, productLink, regionNames, useResource, type Offer, type Product, type Region } from './data'
 import { useStore } from './state'
 
-function OfferRow({ offer, region, lowest }: { offer: Offer; region: Region; lowest?: boolean }) {
+function OfferRow({ offer, region, lowest, history }: { offer: Offer; region: Region; lowest?: boolean; history?: string }) {
   const { cart, add, region: cartRegion, setRegion } = useStore()
   const eligible = compatible(offer, region)
   const added = cart.includes(offer.id)
@@ -14,11 +15,11 @@ function OfferRow({ offer, region, lowest }: { offer: Offer; region: Region; low
   function useOfferRegion() {
     if (switchRegion) setRegion(region)
   }
-  return <article className={`offer-row panel${lowest ? ' best-offer' : ''}${!eligible || !offer.stock ? ' blocked-offer' : ''}`}>
+  return <article id={'offer-'+offer.id} className={`offer-row panel${lowest ? ' best-offer' : ''}${!eligible || !offer.stock ? ' blocked-offer' : ''}`}>
     <div className="seller-meta">
       <span className="seller-mark" aria-hidden>{offer.seller.split(' ').map(word => word[0]).join('')}</span>
       <div><h3>{offer.seller}</h3>
-        <p>Seller performance not recorded</p>
+        <p>{history ?? 'Insufficient seller history'}</p>
       </div>
     </div>
     <div className="offer-activation">
@@ -38,8 +39,8 @@ function OfferRow({ offer, region, lowest }: { offer: Offer; region: Region; low
       ? <Link className="button secondary" to="/cart" onClick={useOfferRegion}><Check size={17} /> {switchRegion ? 'Switch region and view cart' : 'View cart'}</Link>
       : <button className={`button ${lowest ? 'primary' : 'secondary'}`} disabled={!eligible || !offer.stock}
           aria-label={switchRegion
-            ? `Switch to ${regionNames[region]} and add ${offer.seller} offer for ${money(offer.totalCents)} to cart`
-            : `Add ${offer.seller} offer for ${money(offer.totalCents)} to cart`}
+            ? `Switch region and add ${offer.seller} offer for ${money(offer.totalCents)} to cart in ${regionNames[region]}`
+            : `Add to cart · ${offer.seller} offer for ${money(offer.totalCents)}`}
           onClick={() => { useOfferRegion(); add(offer.id) }}><ShoppingBag size={17} /> {switchRegion ? 'Switch region and add' : 'Add to cart'}</button>}
   </article>
 }
@@ -56,6 +57,12 @@ function ProductContent({ slug }: { slug: string }) {
   const region = priceRegion ?? cartRegion
   const [showAll, setShowAll] = useState(false)
   const resource = useResource<{ product: Product; offers: Offer[] }>(`/api/products/${encodeURIComponent(slug)}`)
+  const ranking = useRanking(slug,region,resource.data?.offers ?? [])
+  useEffect(()=>{
+    if (!resource.data || !window.location.hash.startsWith('#offer-')) return
+    const node = document.getElementById(window.location.hash.slice(1))
+    node?.scrollIntoView({block:'center'})
+  }, [resource.data])
   if (resource.error) return <div className="wrap page"><Problem retry={resource.retry}>{resource.error}</Problem></div>
   if (!resource.data) return <div className="wrap page"><Loading label="Loading the game and seller offers…" /></div>
   const { product, offers } = resource.data
@@ -85,10 +92,11 @@ function ProductContent({ slug }: { slug: string }) {
       <span><KeyRound size={17} /> Digital demo key</span>
       <span><CircleAlert size={17} /> Seller verification not on record</span>
     </div>
+    <PriceWatch key={slug+region} slug={slug} region={region}/>
     <Compatibility offers={offers}/>
     <section id="offers" className="offers" aria-labelledby="offer-title">
       <div className="offers-head">
-        <div><h2 id="offer-title">Compare seller offers</h2><p>{eligible.length} available for {regionNames[region]} · Lowest listed-fee total first</p></div>
+        <div><h2 id="offer-title">Compare seller offers</h2><p>{eligible.length} available for {regionNames[region]} · {ranking.active ? "Ranked with performance" : "Lowest listed-fee total first"}</p></div>
         {other.length > 0 && <button className="button secondary small" aria-expanded={showAll} onClick={() => setShowAll(value => !value)}>
           {showAll ? 'Hide' : 'Show'} other offers ({other.length}) <ChevronDown size={16} className={showAll ? 'turned' : ''} />
         </button>}
@@ -101,12 +109,13 @@ function ProductContent({ slug }: { slug: string }) {
       {diff > 0 && <div className="offer-insight"><Zap size={18} />
         <p>The lowest list price has a higher fee. The best total saves you <strong>{money(diff)}</strong> on this game.</p>
       </div>}
+      <Ranking {...ranking} />
       <div className="offer-list">
-        {eligible.map(offer => <OfferRow key={offer.id} offer={offer} region={region} lowest={lowest?.id === offer.id} />)}
+        {ranking.ordered.map(offer => <OfferRow key={offer.id} offer={offer} region={region} history={ranking.notes[offer.id]} lowest={lowest?.id === offer.id} />)}
         {!eligible.length && <Empty title="No compatible offers in stock" text="Select a different activation region if you play there, or browse other games." />}
         {showAll && other.map(offer => <OfferRow key={offer.id} offer={offer} region={region} />)}
       </div>
-      {!!offers.length && <p className="seller-demo-note">Products, sellers, prices, and stock are fictional demo fixtures. Seller verification, supplier provenance, performance history, and tax treatment are not recorded. Totals include the listed seller fee.</p>}
+      {!!offers.length && <p className="seller-demo-note">Products, sellers, prices, and stock are fictional demo fixtures. Look for recorded reviews in the Key Passport. Totals include the listed seller fee. Tax treatment is unconfigured.</p>}
     </section>
   </div>
 }

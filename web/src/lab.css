@@ -1,0 +1,155 @@
+.lab-reference {
+  overflow-wrap: anywhere;
+}
+.auth-panel .provider-start {
+  margin-top: 20px;
+  min-height: 48px;
+  background: #f7f5fe;
+  color: #1b142c;
+  border-color: #f7f5fe;
+}
+.auth-panel .provider-start:hover {
+  background: #e3dcff;
+  color: #1b142c;
+}
+.auth-panel .provider-note {
+  margin: 14px 0;
+  color: var(--violet);
+}
+.lab-watch {
+  margin-top: 16px;
+}
+.lab-watch summary,
+.lab-why summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--violet);
+}
+.lab-watch summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lab-watch summary span {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+}
+.lab-watch[open] summary,
+.lab-why[open] summary {
+  margin-bottom: 16px;
+}
+.lab-watch p,
+.lab-why p,
+.lab-metric small {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.lab-why {
+  margin: 14px 0;
+  font-size: 14px;
+  max-width: 76ch;
+}
+.lab-chart {
+  display: block;
+  width: 100%;
+  margin: 12px 0;
+  background: var(--bg);
+  color: var(--lime);
+  border-radius: 8px;
+}
+.lab-samples {
+  padding: 0;
+  list-style: none;
+  max-height: 160px;
+  overflow: auto;
+}
+.lab-samples li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  padding: 8px 0;
+}
+.lab-link {
+  color: var(--violet);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.lab-check,
+.auth-form .lab-check {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 10px;
+  font-size: 14px;
+}
+.lab-check input,
+.auth-form .lab-check input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  accent-color: var(--lime);
+}
+.lab-watch .work-grid > * {
+  min-width: 0;
+}
+.lab-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 10px;
+}
+.lab-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 10px;
+  background: var(--bg);
+  padding: 16px;
+}
+.lab-metric strong {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  color: var(--lime);
+}
+@media (max-width: 680px) {
+  .lab-watch .work-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lab-watch summary span {
+    margin-left: 0;
+  }
+}
+
+.lab-case,
+.lab-upload {
+  display: grid;
+  gap: 12px;
+  padding: 12px 0;
+  min-width: 0;
+}
+.lab-upload input {
+  max-width: 100%;
+}
+.lab-upload {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.lab-badge {
+  color: var(--bg);
+  background: var(--lime);
+  padding: 2px 6px;
+  border-radius: 20px;
+  font-size: 12px;
+}
+.offer-row:target {
+  outline: 2px solid var(--lime);
+  scroll-margin-top: 100px;
+}

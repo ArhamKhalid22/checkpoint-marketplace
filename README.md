@@ -1,5 +1,11 @@
 # Checkpoint
 
+> **Marketplace lab** · [What changed and how to try it](docs/ADVANCED.md) · [Stable internship source](https://github.com/ArhamKhalid22/checkpoint-marketplace/tree/70a1d2f)
+>
+> [Try Google sign-up and Stripe checkout offline](docs/PROVIDER_DEMO.md). Both providers are simulated in a test-only server. No card or Google credentials are requested.
+>
+> Run this branch locally for price history, wishlist alerts, purchase requests, explainable rankings, dispute evidence, seller analytics, bounded repricing, creator storefronts and operations metrics. The public demo runs the reviewed assignment on main.
+
 Checkpoint is a digital game-key marketplace for the Eneba Intern Assignment 2027. It uses React, TypeScript, Go, and PostgreSQL. The games, prices, sellers and keys are fictional.
 
 > **Demo only.** Checkpoint does not process real payments, onboard real sellers, or provide real game keys. Checkout defaults to a simulator. An isolated Stripe sandbox is optional. Do not use it to sell to customers or enter payment details. See the [production readiness audit](docs/PRODUCTION_READINESS.md) and [differentiation audit](docs/DIFFERENTIATION_AUDIT.md) for the gaps, phases, and required owner setup.

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -179,6 +180,17 @@ func (s *Server) quote(w http.ResponseWriter, r *http.Request) error {
 	payload, err := json.Marshal(lockedQuote{User: actor.ID, Region: req.Region, ExpiresAt: expires, Nonce: nonce, CartID: cartID, Lines: lockedLines(basket)})
 	if err != nil {
 		return err
+	}
+	// Do not make delivery depend on analytics. Discard a delayed observation.
+	revision := cartID
+	if revision == "" {
+		revision = nonce
+	}
+	track, stop := context.WithTimeout(r.Context(), 100*time.Millisecond)
+	_, trackErr := s.db.ExecContext(track, "INSERT INTO quoted_carts VALUES($1,$2,$3) ON CONFLICT DO NOTHING", actor.ID, revision, s.now().Unix())
+	stop()
+	if trackErr != nil {
+		slog.Warn("quote observation missed")
 	}
 	codec := base64.RawURLEncoding
 	token := codec.EncodeToString(payload) + "." + codec.EncodeToString(s.sign(payload))

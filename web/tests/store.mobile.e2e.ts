@@ -21,7 +21,7 @@ test('filter on mobile, then block a cart offer when the buyer region changes', 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
   expect(overflow).toBe(false)
 
-  await page.getByRole('button', { name: 'Add Level Cache offer for €7.58 to cart' }).click()
+  await page.getByRole('button', { name: 'Add to cart · Level Cache offer for €7.58' }).click()
   await page.getByRole('link', { name: 'Cart, 1 item' }).click()
   await expect(page.getByRole('link', { name: 'Continue to checkout' })).toBeVisible()
   await page.getByLabel('Activation region', { exact: true }).selectOption('NA')
@@ -31,7 +31,7 @@ test('filter on mobile, then block a cart offer when the buyer region changes', 
   await expect(page.getByRole('heading', { name: 'Your cart is empty' })).toBeVisible()
 
   await page.goto('/game/neon-divide?region=UK')
-  await expect(page.getByRole('button', { name: 'Switch to United Kingdom and add Loot Station offer for €16.99 to cart' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Switch region and add Loot Station offer for €16.99 to cart in United Kingdom' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false)
 })
 
@@ -41,7 +41,7 @@ test('Lithuanian help and catalog chat fit the mobile viewport',async({page})=>{
   await page.getByPlaceholder('Ieškoti pagalbos straipsnių').fill('išmoką')
   await page.getByText('Kada gausiu išmoką?').click()
   await expect(page.getByText('Išmokos išjungtos.',{exact:false})).toBeVisible()
-  await page.getByRole('button',{name:'Open AI shopping assistant'}).click()
+  await page.getByRole('button',{name:'Ask us · Open shopping assistant'}).click()
   await page.locator('.chat-panel').getByRole('button',{name:'LT',exact:true}).click()
   await page.getByLabel('Message assistant').fill('Neon Divide')
   await page.getByLabel('Send question').click()

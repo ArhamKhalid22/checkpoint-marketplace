@@ -1,0 +1,34 @@
+# Google sign-up and Stripe Checkout demonstration
+
+The default app on Render keeps its public guest and simulated payment flows. This branch adds an offline browser exercise for both integrations. The exercise only exists in a Go test binary, runs on loopback and operates in its own temporary PostgreSQL schema. It does not sign in to a real Google account or create a Stripe Dashboard payment.
+
+## Run with no provider credentials
+
+Start a dedicated test database, build the storefront and launch the fixture from the repository root. The following example assumes the local Compose database and an available port 5432. Use a disposable database only.
+
+```sh
+docker compose -p checkpoint-lab up --wait db
+npm --prefix web ci
+npm --prefix web run build
+export CHECKPOINT_TEST_DATABASE_URL='postgresql://checkpoint:checkpoint@127.0.0.1:5432/checkpoint?sslmode=disable'
+CHECKPOINT_PREVIEW_WEB="$PWD/web/dist" CHECKPOINT_PREVIEW_PORT=18192 \
+  go test -count=1 -timeout=0 -v -run '^TestProviderPreview$' ./internal/market
+```
+
+1. Open [Neon Divide](http://localhost:18192/game/neon-divide), add an eligible offer and continue to checkout. Alternatively, start at [Google sign-up](http://localhost:18192/register).
+2. Choose **Create an account** and **Sign up with Google · Demo**. Continue as the synthetic test buyer. A first visit creates a customer. Signing out and returning from the same browser reopens that identity. Cancel to leave the account unopened.
+3. Choose **Continue to Stripe demo**. Compare the total, then simulate a failure or expire the reservation. Verify there is no order and retry. Leave the next checkout pending. [Payments](http://localhost:18192/payments) lets you resume it.
+4. Simulate approval to exercise the signed webhook and open the receipt. The cart clears only when the matching paid order is confirmed. Reloading the payment returns to the same receipt. Open the Key Passport to see the recorded delivery.
+5. Stop the local test with Ctrl+C. Each new run uses a fresh schema and fresh keys. The browser may retain its local cart. Use another browser profile for an independent buyer.
+
+## Isolation and verification
+
+* Only an exact local host and same-origin POST requests are accepted. Both provider screens label themselves as offline simulations. Neither page takes passwords, emails or payment details.
+* Google authorization reuses the app's single-use browser state, code exchange, PKCE, nonce, token validation and account creation. A test transport signs an identity token for a synthetic address with an ephemeral key. The checkout return screen comes from a server allowlist. The user cannot supply a redirect host.
+* The Stripe simulation reads the checkout request's line items, creates an isolated reservation and submits a signed test event through the application's webhook handler. The amount and owner are checked against the database. A pending browser return never issues a key. Test-only platform mode exercises one model without selecting a legal merchant.
+* The browser suite tests cancellation, repeat login, sign-up from checkout, failure, expiry, an unauthorized payment read, a pending return, resuming, single receipt delivery and no off-site browser requests. Run `npm --prefix web run test:e2e -- --project=providers` after building, with the test database URL set. Port 18195 is reserved for automation. No external URL override may be set.
+* The ordinary Go application excludes `provider_preview_test.go`. The preview has no real identity, merchant verification, payment, chargeback, tax or settlement authority. Never publish the test binary or expose it through a tunnel.
+
+## Hosted provider testing
+
+The [operator guide](SANDBOX.md) covers separate staging settings for [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect) and [Stripe testing](https://docs.stripe.com/testing). The regular application requires the matching Google client, registered callback, Stripe test key, webhook secret and protected inventory storage. Use a separate database. Exercise [webhook verification](https://docs.stripe.com/webhooks/signature) and [Checkout fulfillment](https://docs.stripe.com/checkout/fulfillment) with real provider test events before making any external integration claim. An offline exercise cannot establish provider connectivity.

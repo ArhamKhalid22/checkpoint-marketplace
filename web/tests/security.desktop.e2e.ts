@@ -45,7 +45,7 @@ test('country evidence, local catalog answers and private ticket reply', async (
   await page.getByLabel('Gaming account country').selectOption('GB')
   await page.getByRole('button', { name: 'Check compatibility' }).click()
   await expect(page.locator('.compatibility [role=status]')).toContainText('missing')
-  await page.getByRole('button', { name: 'Open AI shopping assistant' }).click()
+  await page.getByRole('button', { name: 'Ask us · Open shopping assistant' }).click()
   await page.getByLabel('Message assistant').fill('Neon Divide')
   await page.getByLabel('Send question').click()
   await expect(page.locator('.chat-message.assistant').last()).toContainText('€17.33')

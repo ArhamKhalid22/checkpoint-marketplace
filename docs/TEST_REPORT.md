@@ -1,5 +1,11 @@
 # Verification report
 
+## Marketplace lab on December 22
+
+The [submission build](https://github.com/ArhamKhalid22/checkpoint-marketplace/actions/runs/51046526036) passed 30 Go race tests, 4 frontend unit tests, 13 browser journeys and the deployment image check. This branch adds seven PostgreSQL-backed tests, a ranking unit test and five browser journeys. See the [lab guide](ADVANCED.md) for reproduction steps and limits. Newer axe-core rules identified visible-label mismatches in the chat and offer buttons. The lab changes their accessible names and browser assertions.
+
+## Assignment release
+
 Local verification on December 19, 2026 used PostgreSQL 18.7, the production Vite build, and desktop Chromium plus Playwright's Pixel 7 profile. Browser tests ran against the real Go API and a disposable PostgreSQL schema.
 
 ## December 22 assignment review

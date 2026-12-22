@@ -8,6 +8,7 @@ import './workspace.css'
 
 export interface Config {
   email: boolean
+  providerDemo?: boolean
   google: boolean
   mfa: boolean
   stripe: boolean
@@ -35,10 +36,10 @@ export function useAccount() {
   const { user } = useStore()
   return useResource<Account>(user ? '/api/account' : null)
 }
-export async function google(password?: string) {
+export async function google(password?: string, next = '/orders') {
   const result = await post<{ url: string }>(
     '/api/auth/google',
-    password === undefined ? {} : { link: true, password },
+    password === undefined ? { next } : { link: true, password },
   )
   window.location.assign(result.url)
 }
@@ -128,15 +129,16 @@ export function AccountPage() {
           <h2>
             <ShieldCheck /> Sign-in protection
           </h2>
-          <p>{a.demo ? 'Temporary demo account' : a.verified ? 'Email verified' : 'Email unverified'}</p>
+          <p>{config.providerDemo ? 'Synthetic test account' : a.demo ? 'Temporary demo account' : a.verified ? 'Email verified' : 'Email unverified'}</p>
+          {a.secondFactor && a.verified && ['admin','super_admin','finance'].includes(a.role) && <Link className="lab-link" to="/insights">Marketplace operations</Link>}
           {!a.demo && !a.verified && config.email && (
             <button className="button secondary" disabled={busy} onClick={() => void change('verify')}>
               Send verification link
             </button>
           )}
           <p>Two-step verification · {a.mfa ? 'Enabled' : config.mfa && !a.demo ? 'Off' : 'Unavailable'}</p>
-          {a.google && <p>Google linked. To set a password, use the email reset flow when available.</p>}
-          {!a.demo && (config.mfa || (config.google && !a.google)) && (
+          {a.google && <p>{config.providerDemo ? 'Local Google sign-up simulation · synthetic identity.' : 'Google linked. To set a password, use the email reset flow when available.'}</p>}
+          {!config.providerDemo && !a.demo && (config.mfa || (config.google && !a.google)) && (
             <form
               className="auth-form"
               onSubmit={(e) => {

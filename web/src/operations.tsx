@@ -1,3 +1,4 @@
+import { Protection } from './cases'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { CircleHelp, Globe2, ShieldCheck, Store, CreditCard } from 'lucide-react'
@@ -92,6 +93,7 @@ type Ticket = {
   order: string | null
   status: string
   priority: string
+  escalated: boolean
   mine: boolean
   messages: { body: string; staff: boolean; internal: boolean; time: number }[]
 }
@@ -240,6 +242,8 @@ export function SupportPage() {
             #{t.id.slice(0, 10)} · {t.category} · {t.status}
           </h3>
           {t.order && <p>Order {t.order}</p>}
+          {t.escalated && <p className="caution">Administrator review requested</p>}
+          <Protection id={t.id} staff={staff} closed={t.status==='closed'} hasOrder={!!t.order} refresh={queue.retry}/>
           {t.messages.map((m, i) => (
             <div className="thread-message" key={i}>
               <small>
@@ -248,7 +252,7 @@ export function SupportPage() {
               {m.body}
             </div>
           ))}
-          {(staff || t.status !== 'closed') && (
+          {(staff ? (!t.escalated || admin) : t.status !== 'closed') && (
             <form className="auth-form" onSubmit={(e) => void submit(e, t.id)}>
               {staff && (
                 <div className="work-grid">
@@ -463,12 +467,15 @@ type Payment = {
 export function PaymentsPage() {
   const { params, role, admin } = useQueue()
   const { user, cartId, removePurchased } = useStore()
+  const config = useConfig()
   const finance = params.has('finance')
   const result = useResource<{ items: Payment[] }>(
     user ? '/api/payments' + (finance ? '?scope=finance' : '') : null,
   )
   const action = useAction(result.retry)
   const confirmed = result.data?.items.find((i) => i.status === 'paid' && i.cart === cartId?.replaceAll('-', ''))
+  const currentCart = result.data?.items.filter(i => i.cart === cartId?.replaceAll('-', '')) ?? []
+  const latest = currentCart.find(i => i.status === 'pending') ?? currentCart[0]
   const [request, setRequest] = useState(checkoutID)
   useEffect(() => {
     if (confirmed && cartId && !finance) removePurchased(confirmed.offers, cartId)
@@ -478,7 +485,7 @@ export function PaymentsPage() {
     <div className="wrap page workspace">
       <PageHead
         title="Test payments"
-        subtitle="Delivery starts after Stripe confirms payment. Refresh to see the latest status."
+        subtitle={config?.providerDemo ? 'Local Stripe simulation · Only a signed test event releases the synthetic key.' : 'Delivery starts after Stripe confirms payment. Refresh to see the latest status.'}
       >
         <div className="work-actions">
           {(admin || role === 'finance') && (
@@ -500,13 +507,15 @@ export function PaymentsPage() {
             <CreditCard />
             {money(i.amount)} · {i.status}
           </h2>
-          <p>
+          <p className="lab-reference">
             {date(i.created)} · {i.direct ? 'Seller charge' : 'Platform charge'} · {i.id}
           </p>
           {i.refunded > 0 && <p>Refunded {money(i.refunded)}</p>}
           {i.dispute && <p>Dispute · {i.dispute}</p>}
-          {i.orderId && !finance && <Link to={'/orders/' + i.orderId}>Open receipt</Link>}
-          {i.url && !finance && <a href={i.url}>Resume Stripe test checkout</a>}
+          {i.orderId && !finance && <Link className="lab-link" to={'/orders/' + i.orderId}>Open receipt</Link>}
+          {i.url && !finance && <a className="lab-link" href={i.url}>Resume Stripe test checkout</a>}
+          {!finance && (i.status==='failed' || i.status==='expired') && latest?.id === i.id &&
+            <Link to="/checkout" className="lab-link">Return to checkout</Link>}
           {i.refundPending && <p>Refund requested. Waiting for confirmation from Stripe.</p>}
           {finance && !i.refundPending && i.status === 'paid' && !i.dispute && i.refunded < i.amount && (
             <form

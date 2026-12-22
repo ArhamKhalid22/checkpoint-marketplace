@@ -9,6 +9,7 @@ import (
 	"golang.org/x/oauth2"
 	"net/http"
 	"net/mail"
+	"net/url"
 	"strings"
 )
 
@@ -19,10 +20,20 @@ func (s *Server) flowCookie(w http.ResponseWriter, name, value string, seconds i
 	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/api/auth/", HttpOnly: true, Secure: s.secureCookies, SameSite: http.SameSiteLaxMode, MaxAge: seconds})
 }
 
+// Only internal screens are eligible. Never redirect to user-supplied URLs.
+func googleDestination(next string) string {
+	switch next {
+	case "/checkout", "/cart", "/account", "/wishlist", "/support", "/payments", "/sell", "/merchant", "/insights", "/seller-cases", "/creators":
+		return next
+	}
+	return "/orders"
+}
+
 func (s *Server) googleStart(w http.ResponseWriter, r *http.Request) error {
 	var b struct {
 		Link     bool
 		Password string
+		Next     string
 	}
 	if e := readJSON(w, r, &b); e != nil {
 		return e
@@ -56,7 +67,7 @@ func (s *Server) googleStart(w http.ResponseWriter, r *http.Request) error {
 	if _, e := s.db.ExecContext(ctx, "DELETE FROM google_flows WHERE expires<=$1", s.now().Unix()); e != nil {
 		return e
 	}
-	_, e := s.db.ExecContext(ctx, "INSERT INTO google_flows VALUES($1,$2,$3,$4,$5,$6)", hashText(state), hashText(browser), verifier, nonce, s.now().Unix()+300, link)
+	_, e := s.db.ExecContext(ctx, "INSERT INTO google_flows(state_hash,browser_hash,verifier,nonce,expires,link_session,destination) VALUES($1,$2,$3,$4,$5,$6,$7)", hashText(state), hashText(browser), verifier, nonce, s.now().Unix()+300, link, googleDestination(b.Next))
 	if e != nil {
 		return e
 	}
@@ -75,10 +86,16 @@ func (s *Server) googleCallback(w http.ResponseWriter, r *http.Request) error {
 	}
 	s.flowCookie(w, "google_state", "", -1)
 	ctx := r.Context()
-	var verifier, nonce string
+	var verifier, nonce, destination string
 	var link []byte
 	q := r.URL.Query()
-	e = s.db.QueryRowContext(ctx, `DELETE FROM google_flows WHERE state_hash=$1 AND browser_hash=$2 AND expires>$3 RETURNING verifier,nonce,link_session`, hashText(q.Get("state")), hashText(browser.Value), s.now().Unix()).Scan(&verifier, &nonce, &link)
+	e = s.db.QueryRowContext(ctx, `DELETE FROM google_flows WHERE state_hash=$1 AND browser_hash=$2 AND expires>$3 RETURNING verifier,nonce,link_session,destination`, hashText(q.Get("state")), hashText(browser.Value), s.now().Unix()).Scan(&verifier, &nonce, &link, &destination)
+	destination = googleDestination(destination)
+	suffix := ""
+	if destination != "/orders" {
+		suffix = "&next=" + url.QueryEscape(destination)
+		failed += suffix
+	}
 	if e != nil || q.Get("code") == "" {
 		return redirect(failed)
 	}
@@ -144,7 +161,7 @@ func (s *Server) googleCallback(w http.ResponseWriter, r *http.Request) error {
 			return e
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			return redirect("/signin?google=link")
+			return redirect("/signin?google=link" + suffix)
 		}
 	} else if e != nil {
 		return e
@@ -160,12 +177,12 @@ func (s *Server) googleCallback(w http.ResponseWriter, r *http.Request) error {
 			return e
 		}
 		s.flowCookie(w, "google_challenge", challenge, 180)
-		return redirect("/signin?google=mfa")
+		return redirect("/signin?google=mfa" + suffix)
 	}
 	if e = s.issueSession(w, r, tx, id, version, "", "Google"); e != nil {
 		return e
 	}
-	return redirect("/orders")
+	return redirect(destination)
 }
 
 func (s *Server) googleFactor(w http.ResponseWriter, r *http.Request) error {

@@ -63,6 +63,10 @@ func run() error {
 		return err
 	}
 	defer store.Close()
+	worker, stopWorker := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); store.Monitor(worker) }()
+	defer func() { stopWorker(); <-done }()
 
 	port := getenv("PORT", "8080")
 	static := fs.FS(os.DirFS(getenv("WEB_ROOT", "web/dist")))

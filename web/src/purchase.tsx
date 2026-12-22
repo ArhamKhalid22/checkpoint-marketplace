@@ -1,4 +1,4 @@
-import { useConfig, google, type Config } from './security'
+import { google, type Config } from './security'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowRight, Check, ChevronRight, CircleAlert, CircleCheck, Copy, CreditCard, FlaskConical, Globe2, KeyRound, LockKeyhole, ShieldCheck, ShoppingBag, Trash2 } from 'lucide-react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -88,8 +88,9 @@ export function SignInPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const next = new URLSearchParams(location.search).get('next')
-  const target = ['/account','/support','/sell','/checkout','/payments'].includes(next ?? '') || next === '/orders' || /^\/orders\/[0-9a-f]{24}$/.test(next ?? '') ? next! : '/orders'
-  const config=useConfig()
+  const target = ['/cart','/insights','/merchant','/seller-cases','/creators','/wishlist','/account','/support','/sell','/checkout','/payments'].includes(next ?? '') || next === '/orders' || /^\/orders\/[0-9a-f]{24}$/.test(next ?? '') ? next! : '/orders'
+  const settings = useResource<Config>('/api/config')
+  const config = settings.data
   const googleState=new URLSearchParams(location.search).get('google')
   const [factor,setFactor]=useState(false)
   const register = location.pathname === '/register'
@@ -112,14 +113,30 @@ export function SignInPage() {
     else void signIn(register ? 'register' : 'login', { email: form.get('email'), password: form.get('password'),code:form.get('code')??'' })
   }
   if (user) return <Navigate to={target} replace />
+  if (settings.loading || user === undefined) return <div className="wrap page"><Loading label="Checking sign-in options…" /></div>
+  if (settings.error) return <div className="wrap page"><Problem retry={settings.retry}>{settings.error}</Problem></div>
   return <div className="wrap page auth-page">
     <BackLink to={target === '/checkout' ? '/cart' : '/store'}>{target === '/checkout' ? 'Back to cart' : 'Back to store'}</BackLink>
     <div className="auth-panel panel">
       <span className="empty-icon"><LockKeyhole size={25} /></span>
       <h1>{register ? 'Create account' : 'Sign in'}</h1>
       <p>{target === '/checkout' ? 'Sign in to complete your purchase and keep your keys in one place.' : 'Access your orders and digital game keys.'}</p>
+      {config?.google && googleState !== 'mfa' && <>
+        <button type="button" className="button secondary full provider-start" disabled={busy} onClick={()=>{
+          setError('')
+          setBusy(true)
+          void google(undefined, target).catch(e=>{setError(describe(e));setBusy(false)})
+        }}>
+          <ShieldCheck size={18}/>{register ? 'Sign up with Google' : 'Sign in with Google'}{config.providerDemo ? ' · Demo' : ''}
+        </button>
+        {config.providerDemo && <p className="provider-note">Offline simulation with a synthetic identity. No Google account, password or card needed.</p>}
+        {!config.providerDemo && <div className="demo-divider"><span />Or use email<span /></div>}
+      </>}
       {sessionError && <p className="caution">The session could not be verified. You can try signing in again.</p>}
-      <form className="auth-form" onSubmit={submit} key={location.pathname}>
+      {config?.providerDemo && googleState !== 'mfa' ?
+        <>{googleState === 'failed' && <Problem>Sign-in canceled or expired. No account was opened.</Problem>}
+          {error && <Problem>{error}</Problem>}</> :
+        <form className="auth-form" onSubmit={submit} key={location.pathname}>
         {googleState==='failed' && <Problem>Google sign-in expired or failed. Try again.</Problem>}
         {googleState==='link' && <Problem>Sign in with your password first, then link Google in Account security.</Problem>}
         {googleState!=='mfa' && <><label>Email<input name="email" type="email" autoComplete="email" maxLength={254} required placeholder="you@example.test" /></label>
@@ -128,14 +145,13 @@ export function SignInPage() {
         {(factor&&!register || googleState==='mfa') && <label>Authenticator or recovery code<input required name="code" autoComplete="one-time-code" maxLength={20}/></label>}
         {error && <Problem>{error}</Problem>}
         <button className="button primary full" disabled={busy} type="submit">{busy ? 'Working…' : register ? 'Create account' : 'Sign in'} <ArrowRight size={17} /></button>
-      </form>
-      {config?.google && <button className="button secondary full" disabled={busy} onClick={()=>{setBusy(true);void google().catch(e=>{setError(describe(e));setBusy(false)})}}>Continue with Google</button>}
+      </form>}
       {config?.email && !register && <p className="auth-switch"><Link to="/recover">Forgot password?</Link></p>}
       <p className="auth-switch">{register ? 'Already have an account?' : 'New to Checkpoint?'}{' '}
         <Link to={`${register ? '/signin' : '/register'}${location.search}`} onClick={() => setError('')}>{register ? 'Sign in' : 'Create an account'}</Link>
       </p>
-      <div className="demo-divider"><span />Reviewer access<span /></div>
-      <button className="button secondary full" disabled={busy} onClick={() => void signIn('demo', {})}><FlaskConical size={17} /> Continue with a demo account</button>
+      {!config?.providerDemo && <><div className="demo-divider"><span />Reviewer access<span /></div>
+      <button className="button secondary full" disabled={busy} onClick={() => void signIn('demo', {})}><FlaskConical size={17} /> Continue with a demo account</button></>}
     </div>
   </div>
 }
@@ -198,7 +214,7 @@ function Checkout({ owner }: { owner: string }) {
 
   const state = price?.key === key ? price : undefined
   const quote = state?.quote
-  const buttonTitle = config?.stripe ? 'Continue to Stripe sandbox' : payment === 'decline' ? 'Run declined payment' : quote ? `Pay ${money(quote.cart.totalCents)} in demo` : 'Pay in demo'
+  const buttonTitle = config?.providerDemo ? 'Continue to Stripe demo' : config?.stripe ? 'Continue to Stripe sandbox' : payment === 'decline' ? 'Run declined payment' : quote ? `Pay ${money(quote.cart.totalCents)} in demo` : 'Pay in demo'
   async function pay() {
     if (inFlight.current || (!quote && !recovery)) return
     if (config?.stripe && quote) {
@@ -259,7 +275,10 @@ function Checkout({ owner }: { owner: string }) {
         <CartLines value={quote.cart} />
         <section className="panel payment-panel" aria-labelledby="payment-title">
           <div className="payment-title"><CreditCard size={22} /><h2 id="payment-title">Test payment</h2></div>
-          {config?.stripe ? <><p>Stripe sandbox · {config.merchant==='seller'?'One seller per payment. Split mixed carts before continuing.':'Platform checkout.'} Use only test payment details. Orders contain synthetic keys.</p>
+          {config.providerDemo ? <>
+            <p>Stripe Checkout demo · A local simulation reserves stock, then tests delivery with a signed event. No card or money is involved.</p>
+            <div className="work-actions"><Link to="/payments" className="back-link">Pending demo payments</Link></div>
+          </> : config.stripe ? <><p>Stripe sandbox · {config.merchant==='seller'?'One seller per payment. Split mixed carts before continuing.':'Platform checkout.'} Use only test payment details. Orders contain synthetic keys.</p>
           <div className="work-actions">{mixed&&<Link to="/cart" className="back-link">Return to cart to keep one seller</Link>}<Link to="/payments" className="back-link">Pending payments</Link><Link to="/account" className="back-link">Verify your email</Link></div></> : <><p>Run a simulated payment. A successful test delivers a synthetic game key.</p>
           <label>Payment scenario<select value={payment} onChange={event => {
             setPayment(event.target.value as Payment)

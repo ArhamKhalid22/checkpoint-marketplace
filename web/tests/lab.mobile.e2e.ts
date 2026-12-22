@@ -1,0 +1,15 @@
+import { test, expect } from '@playwright/test'
+test('mobile watch and creator directory keep missing evidence visible', async ({ page, context }) => {
+  await context.request.post('/api/auth/demo', { data: {} })
+  await page.goto('/game/iron-reverie')
+  await page.getByText('Price history & alerts', { exact: false }).first().click()
+  await page.getByRole('checkbox', { name: /purchase request/ }).check()
+  await page.getByLabel('Target total in EUR', { exact: false }).fill('50,00')
+  await page.getByRole('button', { name: 'Save to wishlist' }).click()
+  await page.getByRole('link', { name: 'View wishlist and alerts' }).click()
+  await expect(page.getByText(/No reviewed stock/)).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.goto('/creators')
+  await expect(page.getByText('No reviewed collections yet')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})

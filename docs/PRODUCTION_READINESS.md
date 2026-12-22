@@ -1,5 +1,7 @@
 # Production readiness audit
 
+> This audit describes the public assignment release. [Marketplace lab](ADVANCED.md) documents additional sandbox functionality and its remaining launch conditions.
+
 Checkpoint is a public demonstration for the Eneba internship assignment. Games, sellers, prices, stock and delivered codes are synthetic. No real money is accepted. A test receipt or a successful onboarding fixture provides no commercial verification.
 
 ## Release boundaries

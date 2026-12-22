@@ -167,7 +167,11 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, to any) error {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
+	return readBoundedJSON(w, r, to, 16<<10)
+}
+
+func readBoundedJSON(w http.ResponseWriter, r *http.Request, to any, limit int64) error {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	body = bytes.TrimSpace(body)
 	if err != nil || len(body) == 0 || body[0] != '{' {
 		return invalid("Send a JSON object with the documented fields.")
@@ -193,6 +197,23 @@ func randomHex(bytes int) (string, error) {
 
 func (s *Server) Handler(static fs.FS) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/prices/{slug}", s.handle(s.prices))
+	mux.HandleFunc("GET /api/performance/{slug}", s.handle(s.performance))
+	mux.HandleFunc("GET /api/watch/unread", s.handle(s.watchCount))
+	mux.HandleFunc("GET /api/watch", s.handle(s.watches))
+	mux.HandleFunc("POST /api/watch", s.handle(s.watches))
+	mux.HandleFunc("GET /api/merchant/desk", s.handle(s.merchantDesk))
+	mux.HandleFunc("POST /api/merchant/desk", s.handle(s.merchantDesk))
+	mux.HandleFunc("GET /api/insights", s.handle(s.insights))
+	mux.HandleFunc("GET /api/cases/{ticket}", s.handle(s.caseDetail))
+	mux.HandleFunc("POST /api/cases/{ticket}", s.handle(s.caseAction))
+	mux.HandleFunc("GET /api/case-images/{id}", s.handle(s.evidence))
+	mux.HandleFunc("GET /api/merchant/cases", s.handle(s.sellerCases))
+	mux.HandleFunc("GET /api/creators", s.handle(s.creatorDirectory))
+	mux.HandleFunc("GET /api/studio", s.handle(s.creatorStudio))
+	mux.HandleFunc("POST /api/studio", s.handle(s.creatorStudio))
+	mux.HandleFunc("GET /api/attribution", s.handle(s.attribution))
+	mux.HandleFunc("POST /api/attribution", s.handle(s.attribution))
 	mux.HandleFunc("GET /api/help", s.handle(s.help))
 	mux.HandleFunc("GET /api/batches", s.handle(s.batches))
 	mux.HandleFunc("POST /api/batches/review", s.handle(s.reviewBatch))

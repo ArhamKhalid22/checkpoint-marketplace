@@ -1,6 +1,10 @@
 # Differentiation audit
 
-This audit is based on the code currently in the repository. The public deployment is still the Eneba assignment demonstration. It is not a real multi-vendor business system. No new feature should present missing evidence as verified or report demo orders as successful customer transactions.
+This table records the assignment baseline at `70a1d2f`. For subsequent work on the lab branch see the [workflow guide and limitations](ADVANCED.md).
+
+## Assignment baseline
+
+The public deployment is still the Eneba assignment demonstration. It is not a real multi-vendor business system. No new feature should present missing evidence as verified or report demo orders as successful customer transactions.
 
 | Requested feature | Repository evidence | Status and safe next step |
 | --- | --- | --- |

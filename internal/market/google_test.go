@@ -58,10 +58,11 @@ func TestGoogleSignedCallbackAndExplicitLink(t *testing.T) {
 	})
 	client := buyer(t)
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	next := ""
 	attempt := func(email, subject string, link, wrongNonce bool, expected string) {
 		t.Helper()
 		var result struct{ URL string }
-		f.send(client, "POST", "/api/auth/google", map[string]any{"link": link, "password": "test-passphrase"}, "").want(t, 200, &result)
+		f.send(client, "POST", "/api/auth/google", map[string]any{"next": next, "link": link, "password": "test-passphrase"}, "").want(t, 200, &result)
 		uri, e := url.Parse(result.URL)
 		if e != nil {
 			t.Fatal(e)
@@ -102,9 +103,13 @@ func TestGoogleSignedCallbackAndExplicitLink(t *testing.T) {
 		t.Fatal("wrong linked account")
 	}
 	f.send(client, "POST", "/api/auth/logout", struct{}{}, "").want(t, 204, nil)
-	attempt("fresh@example.test", "new-subject", false, false, "/orders")
+	next = "/checkout"
+	attempt("fresh@example.test", "new-subject", false, false, "/checkout")
 	f.send(client, "GET", "/api/account", nil, "").want(t, 200, &profile)
 	if profile.User.ID == u.ID || !profile.Google || !profile.Verified {
 		t.Fatal("wrong new account")
 	}
+	f.send(client, "POST", "/api/auth/logout", struct{}{}, "").want(t, 204, nil)
+	next = "//example.invalid/checkout"
+	attempt("fresh@example.test", "new-subject", false, false, "/orders")
 }

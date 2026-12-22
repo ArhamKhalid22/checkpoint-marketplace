@@ -200,7 +200,7 @@ func (s *Server) tickets(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	if r.Method == "GET" {
-		rows, e := s.db.QueryContext(ctx, `SELECT t.id,t.category,t.order_id,t.status,t.priority,t.assigned=$1,
+		rows, e := s.db.QueryContext(ctx, `SELECT t.id,t.category,t.order_id,t.status,t.priority,t.assigned=$1,t.escalated IS NOT NULL,
    coalesce(json_agg(json_build_object('staff',m.staff,'internal',m.internal,'body',m.body,'time',m.created) ORDER BY m.id) FILTER(WHERE m.id IS NOT NULL),'[]')
    FROM tickets t LEFT JOIN ticket_messages m ON m.ticket=t.id AND ($2 OR NOT m.internal)
    WHERE t.user_id=$1 OR $2 GROUP BY t.id ORDER BY t.updated DESC LIMIT 100`, u.ID, staff)
@@ -213,11 +213,12 @@ func (s *Server) tickets(w http.ResponseWriter, r *http.Request) error {
 			var id, category, status, priority string
 			var order *string
 			var mine *bool
+			var escalated bool
 			var raw []byte
-			if e = rows.Scan(&id, &category, &order, &status, &priority, &mine, &raw); e != nil {
+			if e = rows.Scan(&id, &category, &order, &status, &priority, &mine, &escalated, &raw); e != nil {
 				return e
 			}
-			items = append(items, map[string]any{"id": id, "category": category, "order": order, "status": status, "priority": priority, "mine": mine, "messages": json.RawMessage(raw)})
+			items = append(items, map[string]any{"id": id, "category": category, "order": order, "status": status, "priority": priority, "escalated": escalated, "mine": mine, "messages": json.RawMessage(raw)})
 		}
 		if e = rows.Err(); e != nil {
 			return e
@@ -241,6 +242,10 @@ func (s *Server) tickets(w http.ResponseWriter, r *http.Request) error {
 	}
 	if !staff && (b.Internal || b.Assign || b.Priority != "" || b.Status != "") {
 		return forbidden
+	}
+	admin := false
+	if staff {
+		admin = s.privileged(r, "admin", "super_admin") == nil
 	}
 	tx, e := s.db.BeginTx(ctx, nil)
 	if e != nil {
@@ -272,7 +277,8 @@ func (s *Server) tickets(w http.ResponseWriter, r *http.Request) error {
 			return invalid("Choose status and priority.")
 		}
 		res, e := tx.ExecContext(ctx, `UPDATE tickets SET updated=$3,status=COALESCE(NULLIF($4,''),'open'),priority=COALESCE(NULLIF($5,''),priority),assigned=CASE WHEN $6 THEN $2 ELSE assigned END
-   WHERE id=$1 AND ($7 OR (user_id=$2 AND status<>'closed'))`, b.ID, u.ID, now, b.Status, b.Priority, b.Assign, staff)
+   WHERE id=$1 AND ($7 OR (user_id=$2 AND status<>'closed'))
+ AND (escalated IS NULL OR NOT $7 OR $8)`, b.ID, u.ID, now, b.Status, b.Priority, b.Assign, staff, admin)
 		if e != nil {
 			return e
 		}

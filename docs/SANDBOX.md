@@ -4,6 +4,8 @@ The default path uses local FAQ and catalog search, a payment simulator and synt
 
 ## Review without signing up for a provider
 
+For a browser demonstration of the Google and Stripe workflows, see the [isolated provider simulation](PROVIDER_DEMO.md). The default app below runs the normal checkout simulator.
+
 1. Use the [local setup](../README.md#run-locally). Run `openssl rand -base64 32` separately for `MFA_KEY` and `VAULT_KEY` for a **disposable** database. Store values in a private local environment. Compose forwards these two optional settings. For native development, export variables in the Go process environment.
 2. Open `/help`, switch languages, then ask the chat about “Neon Divide”, a pending payment or a refund. Product answers use the selected activation region. The product page offers a separate country, gaming account country and platform check. Missing rules produce an unknown answer.
 3. Register with a test address, open Orders → Account security, add the setup key to a test authenticator and verify the code. Save the eight recovery codes privately. Test session revocation from another tab. The guest demo account has no password and cannot enroll.

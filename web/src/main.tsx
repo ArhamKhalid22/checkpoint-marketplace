@@ -1,3 +1,7 @@
+import {Creators} from './creators'
+import {SellerCases} from './cases'
+import {AdminDesk,MerchantDesk} from './desks'
+import {WatchPage} from './watch'
 import {SupportPage, SellerPage, PaymentsPage} from './operations'
 import {AccountPage, RecoveryPage} from './security'
 import '@fontsource-variable/inter'
@@ -20,6 +24,12 @@ createRoot(document.getElementById('root')!).render(
         <Route index element={<Home />} />
         <Route path="store" element={<StorePage />} />
         <Route path="game/:slug" element={<ProductPage />} />
+        <Route path="creators" element={<Creators />} />
+        <Route path="creator/:handle" element={<Creators />} />
+        <Route path="seller-cases" element={<SellerCases />} />
+        <Route path="insights" element={<AdminDesk />} />
+        <Route path="merchant" element={<MerchantDesk />} />
+        <Route path="wishlist" element={<WatchPage />} />
         <Route path="cart" element={<CartPage />} />
         <Route path="checkout" element={<CheckoutPage />} />
         <Route path="signin" element={<SignInPage />} />

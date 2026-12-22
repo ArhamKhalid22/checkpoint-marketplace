@@ -1,3 +1,4 @@
+import {riskTotal} from '../src/scoring'
 import { describe, expect, it, vi } from 'vitest'
 import { api, ApiError, catalogLink, compatible, money, offerOptions, post, type Offer } from '../src/data'
 
@@ -52,4 +53,12 @@ describe('marketplace UI contract', () => {
       await expect(api('/api/auth/logout')).resolves.toBeUndefined()
     } finally { vi.unstubAllGlobals() }
   })
+})
+
+it('bounds seller risk and weights only measured outcomes',()=>{
+ const best={sample:100,fulfilled:100,disputed:0,onTime:100}
+ expect(riskTotal(1000,best)).toBe(1000)
+ expect(riskTotal(1000,{...best,disputed:30})).toBe(1010)
+ expect(riskTotal(1000,{...best,onTime:10})).toBe(1015)
+ expect(riskTotal(1000,{sample:1000,fulfilled:0,onTime:0,disputed:1000})).toBeLessThanOrEqual(1100)
 })

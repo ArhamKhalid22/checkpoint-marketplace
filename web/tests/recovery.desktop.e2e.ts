@@ -5,7 +5,7 @@ const pay = 'Pay €17.33 in demo'
 
 async function openCheckout(page: Page, seller = 'Level Cache', total = '€17.33') {
   await page.goto('/game/neon-divide')
-  await page.getByRole('button', { name: `Add ${seller} offer for ${total} to cart` }).click()
+  await page.getByRole('button', { name: `Add to cart · ${seller} offer for ${total}` }).click()
   await page.getByRole('link', { name: 'Cart, 1 item' }).click()
   await page.getByRole('link', { name: 'Continue to checkout' }).click()
   await expect(page.getByRole('button', { name: `Pay ${total} in demo` })).toBeVisible()

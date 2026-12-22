@@ -92,6 +92,43 @@ function SiteSearch() {
   </form>
 }
 
+function WatchLink() {
+  const { user } = useStore()
+  const location = useLocation()
+  const [rev, update] = useState(0)
+  useEffect(() => {
+    if (!user) return
+    const refresh = () => {
+      if (!document.hidden) update((v) => v + 1)
+    }
+    const timer = window.setInterval(refresh, 60000)
+    window.addEventListener('watch-updated', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('watch-updated', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [user])
+  const status = useResource<{ count: number }>(
+    user ? '/api/watch/unread?v=' + location.key + '-' + rev : null,
+  )
+  const count = status.data?.count ?? 0
+  return (
+    <Link
+      to="/wishlist"
+      aria-label={count ? `Wishlist, ${count} unread price alert${count === 1 ? '' : 's'}` : 'Wishlist'}
+    >
+      Wishlist
+      {count > 0 && (
+        <span className="lab-badge" title="Unread price alerts">
+          {count}
+        </span>
+      )}
+    </Link>
+  )
+}
+
 function Header() {
   const { region, setRegion, user, cart } = useStore()
   const location = useLocation()
@@ -129,6 +166,7 @@ function Header() {
         {(['Steam', 'Xbox', 'PlayStation'] as const).map(platform => <Link key={platform}
           className={storeActive && params.get('platform') === platform ? 'rail-current' : ''}
           to={catalogLink({ platform })}><PlatformIcon platform={platform} /> {platform}</Link>)}
+        <WatchLink key={user?.id??'guest'}/>
         <span className="nav-demo"><span /> Test mode</span>
       </div>
     </nav>
@@ -139,7 +177,7 @@ function Footer() {
   return <footer className="footer">
     <div className="wrap footer-inner">
       <div><Wordmark /><p>Digital game keys. A marketplace demo for the Eneba engineering assignment.</p></div>
-      <nav aria-label="Footer"><Link to="/store">Store</Link><Link to="/store?deals=1&sort=discount">Deals</Link><Link to="/orders">Orders</Link><Link to="/help">Help & FAQ</Link><Link to="/support">Support</Link><Link to="/sell">Sell</Link></nav>
+      <nav aria-label="Footer"><Link to="/store">Store</Link><Link to="/store?deals=1&sort=discount">Deals</Link><Link to="/orders">Orders</Link><Link to="/help">Help & FAQ</Link><Link to="/support">Support</Link><Link to="/sell">Sell</Link><Link to="/merchant">Seller workspace</Link><Link to="/creators">Creators</Link></nav>
       <span>EUR · listed fees included · tax not configured · test payments only</span>
     </div>
   </footer>
@@ -154,7 +192,7 @@ export function Layout() {
   }, [pathname, search])
   return <>
     <Header />
-    <main id="main" tabIndex={-1}><Outlet key={/^\/(account|payments|sell|support|orders|checkout)(\/|$)/.test(pathname) ? user?.id ?? 'guest' : 'public'} /></main>
+    <main id="main" tabIndex={-1}><Outlet key={/^\/(account|payments|sell|support|orders|checkout|wishlist|game|creator|creators|insights|merchant|seller-cases)(\/|$)/.test(pathname) ? user?.id ?? 'guest' : 'public'} /></main>
     <Footer />
     <div className="toast-area" role="status" aria-live="polite">
       {notice && <span className="toast"><Check size={18} /> {notice}</span>}
