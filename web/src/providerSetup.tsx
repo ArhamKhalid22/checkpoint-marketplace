@@ -135,7 +135,7 @@ export function ProviderSetup() {
             </ul>
           </details>
           <p>
-            Save <code>STRIPE_TEST_KEY</code> (sk_test_…) and the endpoint’s{' '}
+            Save <code>STRIPE_TEST_KEY</code> (rk_test_… or sk_test_…) and the endpoint’s{' '}
             <code>STRIPE_WEBHOOK_SECRET</code> (whsec_…) in the server environment.
           </p>
           <div className="setup-links">

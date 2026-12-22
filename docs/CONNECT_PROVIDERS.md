@@ -16,7 +16,7 @@ Use the separate `checkpoint-marketplace-lab` service only. The internship servi
 
 ## 2. Configure one Stripe sandbox
 
-1. Open [Stripe sandbox keys](https://dashboard.stripe.com/test/apikeys). Select a dedicated sandbox. Use the **secret** key starting `sk_test_` for `STRIPE_TEST_KEY`. The browser redirects to hosted Checkout and does not need a publishable key.
+1. Open [Stripe sandbox keys](https://dashboard.stripe.com/test/apikeys). Select a dedicated sandbox. Prefer a dedicated test key with **Checkout Sessions** write access for your account only. The lab accepts `rk_test_` and `sk_test_` values for `STRIPE_TEST_KEY`. Keep connected account and payout permissions off. The browser redirects to hosted Checkout and does not need a publishable key.
 2. In [Stripe Webhooks](https://dashboard.stripe.com/test/webhooks) in the same sandbox, add an event destination for **Your account**. Use snapshot events and a webhook endpoint at this exact URL.
 
    `https://checkpoint-marketplace-lab.onrender.com/api/stripe/webhook`

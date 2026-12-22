@@ -43,7 +43,7 @@ func (c LabCredentials) services(origin, revision string) (Services, error) {
 	if c.GoogleID != "" && !regexp.MustCompile(`^[A-Za-z0-9_-]+[.]apps[.]googleusercontent[.]com$`).MatchString(c.GoogleID) {
 		return Services{}, errors.New("GOOGLE_CLIENT_ID must be a Google web application client ID")
 	}
-	if c.StripeKey != "" && (!strings.HasPrefix(c.StripeKey, "sk_test_") || len(c.StripeKey) <= 8 || !strings.HasPrefix(c.WebhookSecret, "whsec_") || len(c.WebhookSecret) <= 6) {
+	if c.StripeKey != "" && (!isStripeTestSecret(c.StripeKey) || !strings.HasPrefix(c.WebhookSecret, "whsec_") || len(c.WebhookSecret) <= 6) {
 		return Services{}, errors.New("only a Stripe sandbox secret key and endpoint signing secret are accepted")
 	}
 	// Keys only protect the matching disposable cluster. Neither is reused on another launch.

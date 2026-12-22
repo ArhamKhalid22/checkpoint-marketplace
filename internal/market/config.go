@@ -27,6 +27,11 @@ type Services struct {
 	AILimit                                                                              int
 }
 
+// Include scoped sandbox keys. Publishable and live keys must never be used by the server.
+func isStripeTestSecret(value string) bool {
+	return len(value) > len("rk_test_") && (strings.HasPrefix(value, "rk_test_") || strings.HasPrefix(value, "sk_test_")) && !strings.ContainsAny(value, " \t\n\r")
+}
+
 func (c Services) validate(secure bool) error {
 	if c.MFAKey != "" && c.MFAKey == c.VaultKey {
 		return errors.New("use separate keys for inventory and MFA")
@@ -47,7 +52,7 @@ func (c Services) validate(secure bool) error {
 	if c.StripeKey != "" && c.Merchant != "platform" && c.Merchant != "seller" {
 		return errors.New("set SANDBOX_MERCHANT to platform or seller")
 	}
-	if c.StripeKey != "" && (!strings.HasPrefix(c.StripeKey, "sk_test_") || !strings.HasPrefix(c.WebhookSecret, "whsec_") || c.VaultKey == "") {
+	if c.StripeKey != "" && (!isStripeTestSecret(c.StripeKey) || !strings.HasPrefix(c.WebhookSecret, "whsec_") || c.VaultKey == "") {
 		return errors.New("only Stripe sandbox keys with webhook signing and an inventory vault are accepted")
 	}
 	for _, v := range []string{c.MailFrom, c.SupportEmail} {

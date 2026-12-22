@@ -27,7 +27,7 @@ jobs:
           docker run --detach --name provider-lab -p 127.0.0.1:18198:10000 \
             -e RENDER_EXTERNAL_URL="https://$host" -e RENDER_GIT_COMMIT="$GITHUB_SHA" \
             -e GOOGLE_CLIENT_ID=123-fixture.apps.googleusercontent.com -e GOOGLE_CLIENT_SECRET=client-fixture \
-            -e STRIPE_TEST_KEY=sk_test_fixture -e STRIPE_WEBHOOK_SECRET=whsec_fixture checkpoint-showcase
+            -e STRIPE_TEST_KEY=rk_test_fixture -e STRIPE_WEBHOOK_SECRET=whsec_fixture checkpoint-showcase
           url=http://127.0.0.1:18198
           curl -fsS --retry 20 --retry-delay 2 --retry-all-errors "$url/healthz" | jq -e '.status == "ok"'
           curl -fsS -H "Host: $host" "$url/api/config" | jq -e '.hostedLab and (.providerDemo | not) and .googleMode == "oauth" and .stripeMode == "test"'

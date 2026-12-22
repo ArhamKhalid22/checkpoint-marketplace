@@ -25,6 +25,9 @@ func TestLabProviderSettings(t *testing.T) {
 		{}, {GoogleID: labGoogleID}, {GoogleSecret: "secret"}, {GoogleID: "offline-client", GoogleSecret: "secret"},
 		{StripeKey: "sk_test_fixture"}, {WebhookSecret: "whsec_fixture"},
 		{StripeKey: "sk_live_fixture", WebhookSecret: "whsec_fixture"},
+		{StripeKey: "rk_live_fixture", WebhookSecret: "whsec_fixture"},
+		{StripeKey: "rk_test_", WebhookSecret: "whsec_fixture"},
+		{StripeKey: "rk_test_fixture", WebhookSecret: ""},
 		{StripeKey: "sk_test_fixture", WebhookSecret: "notasignature"},
 		{GoogleID: labGoogleID, GoogleSecret: "secret", StripeKey: "pk_test_fixture", WebhookSecret: "whsec_fixture"},
 	} {
@@ -49,7 +52,7 @@ func TestLabProviderSettings(t *testing.T) {
 // Exercise the provider binary's actual routing, OAuth, Checkout and raw webhook.
 // Only the two outbound HTTP dependencies are replaced, exclusively in this test.
 func TestProviderLabGoogleToStripe(t *testing.T) {
-	c := LabCredentials{GoogleID: labGoogleID, GoogleSecret: "client-secret-fixture", StripeKey: "sk_test_fixture", WebhookSecret: "whsec_fixture"}
+	c := LabCredentials{GoogleID: labGoogleID, GoogleSecret: "client-secret-fixture", StripeKey: "rk_test_fixture", WebhookSecret: "whsec_fixture"}
 	lab, e := openProviderLab(t.Context(), testDatabaseURL(t), labOrigin, ".", "", c)
 	if e != nil {
 		t.Fatal(e)

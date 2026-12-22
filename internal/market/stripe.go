@@ -18,7 +18,7 @@ import (
 var stripeDown = problem(502, "stripe_unavailable", "Stripe sandbox did not confirm this request. Retry with the same cart.")
 
 func (s *Server) stripe(ctx context.Context, path, account, key string, form url.Values, out any) error {
-	if !strings.HasPrefix(s.services.StripeKey, "sk_test_") {
+	if !isStripeTestSecret(s.services.StripeKey) {
 		return missing("Stripe sandbox is disabled.")
 	}
 	method := "POST"
