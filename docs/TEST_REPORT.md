@@ -2,7 +2,9 @@
 
 ## Marketplace lab on December 22
 
-The [submission build](https://github.com/ArhamKhalid22/checkpoint-marketplace/actions/runs/51046526036) passed 30 Go race tests, 4 frontend unit tests, 13 browser journeys and the deployment image check. This branch adds seven PostgreSQL-backed tests, a ranking unit test and five browser journeys. See the [lab guide](ADVANCED.md) for reproduction steps and limits. The [first complete lab run](https://github.com/ArhamKhalid22/checkpoint-marketplace/actions/runs/51050924696) passed 37 Go race tests, 5 frontend tests and 18 browser journeys. Newer axe-core rules identified visible-label mismatches in the chat and offer buttons and the signed-in Orders link. The lab changes their accessible names and browser assertions.
+The [submission build](https://github.com/ArhamKhalid22/checkpoint-marketplace/actions/runs/51046526036) passed 30 Go race tests, 4 frontend unit tests, 13 browser journeys and the deployment image check. This branch adds seven PostgreSQL-backed tests, a ranking unit test and six browser journeys. See the [lab guide](ADVANCED.md) for reproduction steps and limits. The [first complete lab run](https://github.com/ArhamKhalid22/checkpoint-marketplace/actions/runs/51050924696) passed 37 Go race tests, 5 frontend tests and 18 browser journeys. Newer axe-core rules identified visible-label mismatches in the chat and offer buttons and the signed-in Orders link. The lab changes their accessible names and browser assertions.
+
+A later mobile run showed the wishlist loading before a slow save committed. The inbox shows a saving message while the write is pending. Both wishlist views refresh on completion, even if the original form has unmounted. A deterministic browser regression holds the POST until the next screen has read the earlier state, releases it and checks the updated screen without a manual refresh.
 
 ## Assignment release
 

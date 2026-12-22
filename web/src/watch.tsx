@@ -1,5 +1,5 @@
 import { riskTotal, type Outcomes } from './scoring'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Bookmark, BellRing, TrendingDown } from 'lucide-react'
 import { PageHead, Problem, Loading } from './components'
@@ -43,12 +43,36 @@ type Alert = {
 type Feed = { items: Watch[]; alerts: Alert[] }
 type Point = { at: number; total: number | null }
 type ProductRegion = { slug: string; region: Region }
+// This tab may navigate while a write is pending. Keep only a count per buyer.
+const pending = new Map<string, number>()
+function writing(owner: string, delta: number) {
+  const count = (pending.get(owner) ?? 0) + delta
+  if (count > 0) pending.set(owner, count)
+  else pending.delete(owner)
+  window.dispatchEvent(new Event('watch-pending'))
+}
+function subscribePending(listener: () => void) {
+  window.addEventListener('watch-pending', listener)
+  return () => window.removeEventListener('watch-pending', listener)
+}
+// A save can finish after the buyer has left the product screen. Invalidate
+// whichever feed is mounted, including an earlier read still in flight.
+function useWatchFeed() {
+  const { user } = useStore()
+  const [revision, bump] = useState(0)
+  useEffect(() => {
+    const changed = () => bump((value) => value + 1)
+    window.addEventListener('watch-updated', changed)
+    return () => window.removeEventListener('watch-updated', changed)
+  }, [])
+  return useResource<Feed>(user ? '/api/watch?v=' + revision : null)
+}
 export function PriceWatch({ slug, region }: ProductRegion) {
   const { user } = useStore()
   const history = useResource<{ current: number | null; points: Point[] }>(
     `/api/prices/${encodeURIComponent(slug)}?region=${region}`,
   )
-  const feed = useResource<Feed>(user ? '/api/watch' : null)
+  const feed = useWatchFeed()
   const item = feed.data?.items.find((i) => i.slug === slug && i.region === region)
   const points = history.data?.points ?? []
   const priced = points.flatMap((p) => (p.total == null ? [] : [p.total]))
@@ -132,18 +156,19 @@ export function PriceWatch({ slug, region }: ProductRegion) {
         ) : feed.loading ? (
           <Loading />
         ) : (
-          <WatchForm key={user.id} slug={slug} region={region} item={item} refresh={feed.retry} />
+          <WatchForm key={user.id} slug={slug} region={region} item={item} />
         )}
       </div>
     </details>
   )
 }
-function WatchForm({ slug, region, item, refresh }: ProductRegion & { item?: Watch; refresh: () => void }) {
-  const { notify } = useStore()
+function WatchForm({ slug, region, item }: ProductRegion & { item?: Watch }) {
+  const { notify, user } = useStore()
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('')
   async function change(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (!user || busy) return
     const form = new FormData(e.currentTarget)
     const remove = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'remove'
     const value = String(form.get('target') || '')
@@ -152,6 +177,7 @@ function WatchForm({ slug, region, item, refresh }: ProductRegion & { item?: Wat
     const target = value ? Math.round(Number(value) * 100) : null
     if (!remove && ((value && !/^\d{1,4}(\.\d{1,2})?$/.test(value)) || (form.has('request') && !target)))
       return setError('Enter an amount with up to two decimal places. Requests need a target.')
+    writing(user.id, 1)
     setBusy(true)
     setError('')
     try {
@@ -162,16 +188,16 @@ function WatchForm({ slug, region, item, refresh }: ProductRegion & { item?: Wat
           : { action: 'save', slug, region, target, request: form.has('request') },
       )
       notify(remove ? 'Removed from wishlist.' : 'Wishlist updated.')
-      refresh()
       window.dispatchEvent(new Event('watch-updated'))
     } catch (err) {
       setError(describe(err))
     } finally {
+      writing(user.id, -1)
       setBusy(false)
     }
   }
   return (
-    <form className="auth-form" onSubmit={change}>
+    <form className="auth-form" onSubmit={change} aria-busy={busy}>
       <label>
         Target total in EUR (optional)
         <input
@@ -193,7 +219,7 @@ function WatchForm({ slug, region, item, refresh }: ProductRegion & { item?: Wat
       <div className="work-actions">
         <button disabled={busy} className="button primary">
           <Bookmark size={16} />
-          {item ? 'Update watch' : 'Save to wishlist'}
+          {busy ? 'Saving…' : item ? 'Update watch' : 'Save to wishlist'}
         </button>
         {item && (
           <button value="remove" disabled={busy} className="button secondary">
@@ -209,12 +235,12 @@ function WatchForm({ slug, region, item, refresh }: ProductRegion & { item?: Wat
 }
 export function WatchPage() {
   const { user } = useStore()
-  const feed = useResource<Feed>(user ? '/api/watch' : null)
+  const feed = useWatchFeed()
   const [error, setError] = useState('')
+  const saving = useSyncExternalStore(subscribePending, () => !!user && pending.has(user.id))
   async function mark(alert: number) {
     try {
       await post('/api/watch', { action: 'read', alert })
-      feed.retry()
       window.dispatchEvent(new Event('watch-updated'))
     } catch (err) {
       setError(describe(err))
@@ -259,7 +285,8 @@ export function WatchPage() {
           </div>
         </div>
       ))}
-      {feed.data && !feed.data.items.length && (
+      {saving && <p role="status">Saving your wishlist…</p>}
+      {!saving && feed.data && !feed.data.items.length && (
         <div className="panel work-card">
           <h2>No games saved yet</h2>
           <p>Open Price history &amp; alerts on a game to save it.</p>
@@ -293,7 +320,7 @@ export function WatchPage() {
               View matching reviewed offer
             </Link>
           )}
-          <WatchForm slug={w.slug} region={w.region} item={w} refresh={feed.retry} />
+          <WatchForm slug={w.slug} region={w.region} item={w} />
         </article>
       ))}
     </div>
