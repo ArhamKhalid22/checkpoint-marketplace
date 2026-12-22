@@ -14,6 +14,7 @@ test('Google cancellation leaves no session, then sign-up and return login prese
   await page.getByRole('button', { name: 'Sign in with Google · Demo' }).click()
   await page.getByRole('button', { name: 'Continue as a test buyer' }).click()
   await expect(page).toHaveURL(/\/orders$/)
+  await expect(page.locator('header').getByRole('link', { name: 'Orders', exact: true })).toBeVisible()
   const profile = await (await page.request.get('/api/account')).json()
   expect(profile).toMatchObject({ google: true, verified: true, role: 'customer' })
   expect(profile.user.email).toMatch(/@example\.test$/)

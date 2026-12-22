@@ -148,7 +148,7 @@ function Header() {
             {regions.map(item => <option value={item} key={item}>{regionNames[item]} · EUR</option>)}
           </select>
         </label>
-        <Link className="header-link" to={user ? '/orders' : '/signin'} aria-label={user ? 'Order history' : 'Sign in'}>
+        <Link className="header-link" to={user ? '/orders' : '/signin'} aria-label={user ? 'Orders' : 'Sign in'}>
           <UserRound size={20} aria-hidden /><span>{user ? 'Orders' : 'Sign in'}</span>
         </Link>
         <NavLink className="header-cart" to="/cart" aria-label={`Cart, ${cart.length} ${cart.length === 1 ? 'item' : 'items'}`}>

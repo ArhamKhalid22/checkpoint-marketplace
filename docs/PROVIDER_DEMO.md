@@ -2,6 +2,10 @@
 
 The default app on Render keeps its public guest and simulated payment flows. This branch adds an offline browser exercise for both integrations. The exercise only exists in a Go test binary, runs on loopback and operates in its own temporary PostgreSQL schema. It does not sign in to a real Google account or create a Stripe Dashboard payment.
 
+[Watch the 34-second walkthrough](https://raw.githubusercontent.com/ArhamKhalid22/checkpoint-marketplace/codex/marketplace-lab/docs/Google-Stripe-Demo.mp4) · 1.3 MB · no audio
+
+The recording follows one synthetic buyer from the Neon Divide offer list to registration. At checkout the buyer leaves the reservation pending, returns to it from payment history, simulates approval and opens the receipt and Key Passport. The displayed key belongs to a disposable database.
+
 ## Run with no provider credentials
 
 Start a dedicated test database, build the storefront and launch the fixture from the repository root. The following example assumes the local Compose database and an available port 5432. Use a disposable database only.

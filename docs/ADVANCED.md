@@ -43,6 +43,6 @@ Follow the operator guide for verified accounts, recent second-factor authentica
 
 Run the README verification commands with an isolated PostgreSQL URL. Inspect the new tests in `internal/market/{signals,metrics,protection,creators}_test.go`, the ranking test in `web/tests/data.unit.test.ts` and the browser flows in `web/tests/watch.desktop.e2e.ts` and `web/tests/lab.mobile.e2e.ts`. Privileged fixtures live only inside test schemas.
 
-The lab also aligns accessible names with visible cart and chat button labels and shows the unread count in the wishlist link. The existing public release stays on main.
+The lab also aligns accessible names with visible cart, Orders and chat labels and shows the unread count in the wishlist link. The existing public release stays on main.
 
 Before any commercial pilot, define evidence intake, review staffing, data deletion and retention, vendor integrations, rights and tax validation, and incident handling. Test recovery, concurrent workers and queue volume with representative data. Replace the polling and aggregate views if measured load requires it. This branch supplies no approval for live sales.

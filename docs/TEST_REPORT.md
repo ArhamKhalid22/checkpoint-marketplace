@@ -2,7 +2,7 @@
 
 ## Marketplace lab on December 22
 
-The [submission build](https://github.com/ArhamKhalid22/checkpoint-marketplace/actions/runs/51046526036) passed 30 Go race tests, 4 frontend unit tests, 13 browser journeys and the deployment image check. This branch adds seven PostgreSQL-backed tests, a ranking unit test and five browser journeys. See the [lab guide](ADVANCED.md) for reproduction steps and limits. Newer axe-core rules identified visible-label mismatches in the chat and offer buttons. The lab changes their accessible names and browser assertions.
+The [submission build](https://github.com/ArhamKhalid22/checkpoint-marketplace/actions/runs/51046526036) passed 30 Go race tests, 4 frontend unit tests, 13 browser journeys and the deployment image check. This branch adds seven PostgreSQL-backed tests, a ranking unit test and five browser journeys. See the [lab guide](ADVANCED.md) for reproduction steps and limits. The [first complete lab run](https://github.com/ArhamKhalid22/checkpoint-marketplace/actions/runs/51050924696) passed 37 Go race tests, 5 frontend tests and 18 browser journeys. Newer axe-core rules identified visible-label mismatches in the chat and offer buttons and the signed-in Orders link. The lab changes their accessible names and browser assertions.
 
 ## Assignment release
 
