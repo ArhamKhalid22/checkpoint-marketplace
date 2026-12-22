@@ -1,6 +1,6 @@
 # Checkpoint
 
-> **Marketplace lab** · [What changed and how to try it](docs/ADVANCED.md) · [Stable internship source](https://github.com/ArhamKhalid22/checkpoint-marketplace/tree/70a1d2f)
+> **Marketplace lab** · [Open the advanced demo](https://checkpoint-marketplace-lab.onrender.com/) · [What changed and how to try it](docs/ADVANCED.md) · [Stable internship source](https://github.com/ArhamKhalid22/checkpoint-marketplace/tree/70a1d2f)
 >
 > [Watch the 34-second demo](https://raw.githubusercontent.com/ArhamKhalid22/checkpoint-marketplace/codex/marketplace-lab/docs/Google-Stripe-Demo.mp4) · [Try Google sign-up and Stripe checkout](docs/PROVIDER_DEMO.md). The dedicated lab simulates both providers using fictional accounts and signed test events. No card or Google credentials are requested.
 >

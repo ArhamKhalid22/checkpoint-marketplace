@@ -91,6 +91,7 @@ test('new Google buyer returns to checkout, retries Stripe and recovers a single
   await page.goto('/support?topic=dispute&order=' + orderID)
   await page.getByLabel('How can we help?').fill('Review this test delivery, please.')
   await page.getByRole('button', { name: 'Submit request' }).click()
+  await expect(page.getByText('Order ' + orderID, { exact: true })).toBeVisible()
   await page.getByText('Case timeline and evidence').click()
   const file = page.locator('input[type=file]')
   await file.setInputFiles({

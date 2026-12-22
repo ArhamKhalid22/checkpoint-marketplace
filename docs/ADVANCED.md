@@ -1,6 +1,6 @@
 # Marketplace lab
 
-[Internship release](https://github.com/ArhamKhalid22/checkpoint-marketplace/tree/70a1d2f) · [Public demonstration](https://checkpoint-marketplace.onrender.com/) · [Operator guide](SANDBOX.md) · [API](API.md)
+[Internship release](https://github.com/ArhamKhalid22/checkpoint-marketplace/tree/70a1d2f) · [Assignment demo](https://checkpoint-marketplace.onrender.com/) · [Advanced demo](https://checkpoint-marketplace-lab.onrender.com/) · [Operator guide](SANDBOX.md) · [API](API.md)
 
 This branch adds experimental workflows to the assignment. It keeps the original simulator, identity controls, stock allocation and receipt recovery. No provider, privileged user, verified profile, seller outcome, order or observation history is provisioned for these workflows.
 

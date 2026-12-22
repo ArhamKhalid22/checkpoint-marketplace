@@ -151,13 +151,18 @@ export function SupportPage() {
   const queue = useResource<{ items: Ticket[] }>(user ? url : null)
   const orders = useResource<{ items: Order[] }>(user && !staff ? '/api/orders' : null)
   const action = useAction(queue.retry)
+  const [topic, setTopic] = useState(params.get('topic') || 'other')
+  const needsOrder = ['activation', 'refund', 'dispute'].includes(topic)
+  const waitingForOrders = orders.loading || (needsOrder && !orders.data)
   async function submit(e: FormEvent<HTMLFormElement>, id?: string) {
     e.preventDefault()
+    if (!staff && !id && waitingForOrders) return
     const form = e.currentTarget
     const values = Object.fromEntries(new FormData(form))
     const b = staff ? { id, ...values, internal: !!values.internal, assign: !!values.assign } : { id, ...values }
     if (await action.run(url, b, id ? 'Reply saved.' : 'Request saved. Check this page for replies.')) form.reset()
   }
+  if (user === undefined) return <div className="wrap page"><Loading label="Checking your session…" /></div>
   if (user === null) return <Navigate to="/signin?next=/support" replace />
   return (
     <div className="wrap page workspace">
@@ -183,11 +188,12 @@ export function SupportPage() {
             <CircleHelp /> Start a request
           </h2>
           <p>These requests stay in the test system. No response time or refund is guaranteed.</p>
+          {orders.error && <Problem retry={orders.retry}>Could not load orders. Retry to link an order or choose a general topic.</Problem>}
           <form className="auth-form" onSubmit={(e) => void submit(e)}>
             <div className="work-grid">
               <label>
                 Topic
-                <select name="category" defaultValue={params.get('topic') || 'other'}>
+                <select name="category" value={topic} onChange={(event) => setTopic(event.target.value)}>
                   {[
                     'account',
                     'activation',
@@ -207,8 +213,14 @@ export function SupportPage() {
               </label>
               <label>
                 Related order
-                <select key={orders.data?.items.length} name="order" defaultValue={params.get('order') ?? ''}>
-                  <option value="">No order</option>
+                <select
+                  key={orders.data?.items.length}
+                  name="order"
+                  disabled={!orders.data}
+                  required={needsOrder}
+                  defaultValue={params.get('order') ?? ''}
+                >
+                  <option value="">{orders.loading ? 'Loading orders…' : needsOrder ? 'Choose an order' : 'No order'}</option>
                   {orders.data?.items.map((o) => (
                     <option key={o.id} value={o.id}>
                       {o.id.slice(0, 8)} · {o.items[0]?.title}
@@ -221,7 +233,7 @@ export function SupportPage() {
               How can we help?
               <textarea name="message" rows={4} minLength={3} maxLength={1500} required />
             </label>
-            <button className="button primary" disabled={action.busy}>
+            <button className="button primary" disabled={action.busy || waitingForOrders}>
               Submit request
             </button>
           </form>

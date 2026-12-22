@@ -8,6 +8,8 @@ The recording follows one synthetic buyer from the Neon Divide offer list to reg
 
 ## Separate Render web service
 
+[Start at Google sign-up](https://checkpoint-marketplace-lab.onrender.com/register) or [compare Neon Divide offers](https://checkpoint-marketplace-lab.onrender.com/game/neon-divide). Continue to checkout, use the test buyer, and pick a simulated outcome. [Payment history](https://checkpoint-marketplace-lab.onrender.com/payments) reopens a pending checkout. To try the support workflow, select the issue link on your receipt. The request form waits for the account and order list so a slow response cannot silently drop the order reference. Refund, activation and dispute topics require a related order.
+
 Use `codex/marketplace-lab`, Dockerfile path `./Dockerfile.demo`, repository root, health path `/healthz` and a single free instance. Leave credentials and database settings empty. The standalone `showcase` build reads its own `RENDER_EXTERNAL_URL`, `PORT` and `RENDER_GIT_COMMIT`. Leave the internship Blueprint and its database unchanged.
 
 The container creates a private PostgreSQL cluster on a Unix socket without a TCP listener. The application connects as a non-superuser. A new process starts with new keys and demo data. Accounts, tickets, reservations and orders disappear on sleep, restart or redeploy. An expiry job releases abandoned reservations after 15 minutes on its next one-minute pass. Free services share the workspace's [free hours](https://render.com/docs/free).

@@ -11,6 +11,7 @@ web/*.tsbuildinfo
 /agent-chat.md
 /submission-email.md
 web/test-results/
+web/test-results-showcase/
 /docs/AI_CHAT_LOG.md
 /output/
 /outputs/

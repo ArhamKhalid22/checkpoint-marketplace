@@ -30,9 +30,27 @@ test('ticket timeline, protected evidence and unavailable seller escalation', as
       data: { token: quote.token, payment: 'approve' },
     })
   ).json()
-  await page.goto('/support?topic=dispute&order=' + receipt.id)
-  await page.getByLabel('How can we help?').fill('Review this test delivery, please.')
-  await page.getByRole('button', { name: 'Submit request' }).click()
+  let releaseOrders!: () => void
+  const delayed = new Promise<void>((resolve) => (releaseOrders = resolve))
+  await page.route('**/api/orders', async (route) => {
+    await delayed
+    await route.continue()
+  })
+  const send = page.getByRole('button', { name: 'Submit request' })
+  const message = page.getByLabel('How can we help?')
+  const order = page.getByLabel('Related order')
+  try {
+    await page.goto('/support?topic=dispute&order=' + receipt.id)
+    await message.fill('Review this test delivery, please.')
+    await expect(send).toBeDisabled()
+    await expect(order).toBeDisabled()
+    await expect(order).toHaveAttribute('required', '')
+  } finally {
+    releaseOrders()
+  }
+  await expect(order).toHaveValue(receipt.id)
+  await expect(message).toHaveValue('Review this test delivery, please.')
+  await send.click()
   await page.getByText('Case timeline and evidence').click()
   const file = page.locator('input[type=file]')
   await file.setInputFiles({

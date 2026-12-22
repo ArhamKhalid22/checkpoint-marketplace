@@ -6,6 +6,7 @@ if (!baseURL || !/^https:\/\/checkpoint-marketplace-lab(-[a-z0-9]+)?\.onrender\.
 }
 export default defineConfig({
   testDir: './tests',
+  outputDir: './test-results-showcase',
   testMatch: '**/*.providers.e2e.ts',
   forbidOnly: true,
   reporter: 'list',
@@ -13,5 +14,12 @@ export default defineConfig({
   retries: 0,
   timeout: 100_000,
   expect: { timeout: 15_000 },
-  use: { ...devices['Desktop Chrome'], baseURL, trace: 'off', screenshot: 'off', video: 'off' },
+  use: {
+    ...devices['Desktop Chrome'],
+    baseURL,
+    actionTimeout: 20_000,
+    trace: 'off',
+    screenshot: 'off',
+    video: 'off',
+  },
 })
